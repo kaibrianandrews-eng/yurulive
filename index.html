@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ゆるLIVE｜ともだち配信ルーム</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#0e0e13;--panel:#17171f;--panel2:#1f1f2a;--line:#2a2a38;--text:#f1f1f6;--sub:#9b9bb0;--accent:#ff4d8d;--accent2:#7c4dff}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}
+button{font-family:inherit;cursor:pointer}
+body:not(.role-host) .host-only{display:none!important}
+body:not(.role-viewer) .viewer-only{display:none!important}
+header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);background:#121219}
+.logo{font-weight:900;font-size:22px}
+.logo span{color:var(--accent)}
+.logo small{font-size:11px;color:var(--sub);font-weight:500;margin-left:8px}
+header .grow{flex:1}
+.pill{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--sub)}
+main{display:grid;grid-template-columns:1fr 390px;gap:16px;padding:16px;height:calc(100vh - 92px)}
+.stage{display:flex;flex-direction:column;gap:12px;min-width:0;overflow:auto}
+.player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;width:100%;flex:none;box-shadow:0 10px 40px #0008}
+.player video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.player.mirror video{transform:scaleX(-1)}
+#waitBg{display:none;position:absolute;inset:0;z-index:4;background:radial-gradient(circle at 30% 30%,#3a1f5c,#0e0e13 70%);align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:15px;color:#cfc6ff;text-align:center;padding:20px}
+#waitBg .big{font-size:56px;animation:pulse 1.6s infinite}
+#unmuteBtn{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9}
+#startOverlay{position:absolute;inset:0;z-index:20;background:linear-gradient(135deg,#2b1240f2,#0e0e13f5);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.ov{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;max-width:640px;width:100%}
+.ov h2{margin:0;font-size:24px}
+.ov p{margin:0;color:#cbc6dd;font-size:13px;line-height:1.7}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
+.card{background:#ffffff0d;border:1px solid #ffffff22;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.card h3{margin:0;font-size:16px}
+.card input,.ov input{background:#0008;border:1px solid #fff3;color:#fff;border-radius:999px;padding:10px 14px;font-size:15px;text-align:center;font-family:inherit;outline:none}
+.btn{border:0;border-radius:999px;padding:11px 20px;font-size:15px;font-weight:700;color:#fff;background:var(--accent)}
+.btn:hover{filter:brightness(1.1)}
+.btn.ghost{background:transparent;border:1px solid #fff5;font-size:13px;padding:8px 16px}
+.btn.purple{background:var(--accent2)}
+.btn.small{font-size:13px;padding:7px 14px}
+.badges{position:absolute;top:12px;left:12px;display:flex;gap:8px;z-index:5;flex-wrap:wrap}
+.live{background:#e62117;color:#fff;font-weight:800;font-size:13px;padding:4px 10px;border-radius:6px;display:none}
+.live.on{display:block;animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.7}}
+.tag{background:#000a;color:#fff;font-size:13px;padding:4px 10px;border-radius:6px}
+#seeing{position:absolute;top:12px;right:12px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:45%}
+#aiStatus{background:#000a;font-size:12px;padding:4px 10px;border-radius:6px;color:#cfe}
+#objChips{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
+#objChips span{background:#7c4dffcc;font-size:12px;padding:2px 8px;border-radius:999px}
+#subtitle{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:6;max-width:86%;background:#000b;padding:8px 16px;border-radius:10px;font-size:18px;line-height:1.5;text-align:center;opacity:0;transition:opacity .3s}
+#subtitle.show{opacity:1}
+#subtitle.interim{color:#bbb}
+#alertBox{position:absolute;top:18%;left:50%;transform:translate(-50%,-20px) scale(.9);z-index:8;min-width:260px;max-width:80%;border-radius:14px;overflow:hidden;opacity:0;transition:all .35s cubic-bezier(.2,1.4,.4,1);box-shadow:0 10px 40px #000a;text-align:center}
+#alertBox.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#alertBox .ah{padding:10px 16px;font-weight:900;font-size:18px;color:#000}
+#alertBox .ab{padding:10px 16px;background:#000c;font-size:16px}
+#floaters{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
+.floater{position:absolute;bottom:-40px;font-size:32px;animation:floatUp 3.2s ease-out forwards}
+@keyframes floatUp{to{transform:translate(var(--dx),-115%) rotate(var(--rot));opacity:0}}
+.share{background:linear-gradient(90deg,#7c4dff33,#ff4d8d22);border:1px solid #7c4dff66;border-radius:14px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.share .code{font-size:22px;font-weight:900;letter-spacing:3px;color:#fff;background:#0006;padding:4px 12px;border-radius:8px}
+.share input{flex:1;min-width:180px;background:#0006;border:1px solid var(--line);color:var(--text);border-radius:999px;padding:8px 12px;font-size:13px}
+.share .lbl{font-size:13px;color:#ddd}
+.info{background:var(--panel);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.streamer{display:flex;align-items:center;gap:10px;flex:1;min-width:240px}
+.avatarBig{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+#title{font-size:17px;font-weight:700;outline:none;border-bottom:1px dashed transparent}
+.role-host #title:focus{border-bottom-color:var(--sub)}
+.sname{font-size:13px;color:var(--sub)}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px}
+.ctrl{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 13px;font-size:13px}
+.ctrl.on{border-color:var(--accent);background:#ff4d8d22}
+.ctrl.end{background:#3a1616;border-color:#6a2525}
+.gifts{background:var(--panel);border-radius:14px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.gifts .lbl{font-size:13px;color:var(--sub);margin-right:4px}
+.gift{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:6px 12px;font-size:14px;display:flex;align-items:center;gap:6px}
+.gift b{font-size:20px}
+.gift small{color:var(--sub)}
+.gift:hover{border-color:var(--accent)}
+aside.chat{background:var(--panel);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.chatHead{padding:12px 16px;border-bottom:1px solid var(--line);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.chatHead small{color:var(--sub);font-weight:400}
+#ticker{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;border-bottom:1px solid var(--line);flex:none}
+#ticker:empty{display:none}
+.tchip{flex:none;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;color:#000;white-space:nowrap}
+#messages{flex:1;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-height:0}
+.msg{display:flex;gap:8px;padding:4px 6px;border-radius:8px;font-size:14px;line-height:1.5;animation:pop .2s}
+@keyframes pop{from{opacity:0;transform:translateY(4px)}}
+.msg .av{width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px;background:var(--panel2)}
+.msg .nm{font-weight:700;margin-right:6px;font-size:13px}
+.msg .tx{word-break:break-word}
+.badge{font-size:10px;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.badge.owner{background:var(--accent);color:#fff}
+.badge.real{background:#ffb74d;color:#000}
+.msg.robo{background:#7c4dff1f;border-left:3px solid var(--accent2)}
+.msg.real{background:#ffb74d14}
+.msg.owner{background:#ff4d8d14}
+.msg.self{outline:1px solid #ffffff22}
+.msg.system{color:var(--sub);font-size:12px;justify-content:center;text-align:center}
+.msg.typing{color:var(--sub);font-style:italic;font-size:13px}
+.msg.gift{background:#ff4d8d18}
+.sc{border-radius:10px;overflow:hidden;margin:4px 0;animation:pop .3s;font-size:14px;flex:none}
+.sc .sh{background:var(--c);color:#000;padding:7px 10px;display:flex;align-items:center;gap:8px}
+.sc .sh .nm{font-weight:700;font-size:13px}
+.sc .sh .amt{font-weight:900;margin-left:auto}
+.sc .sb{background:color-mix(in srgb,var(--c) 55%,#111);padding:8px 10px;word-break:break-word}
+.sc .sb:empty{display:none}
+.chatFoot{border-top:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:6px;align-items:center}
+.chatFoot input,.scPanel input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:9px 14px;font-size:14px;outline:none;font-family:inherit}
+.chatFoot input:focus{border-color:var(--accent)}
+#nameIn{flex:0 0 100px;font-size:12px;padding:6px 10px}
+.iconBtn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;width:40px;height:40px;flex:none;font-size:17px}
+.iconBtn.send{background:var(--accent);border:0}
+.iconBtn.yen{background:#ffca28;color:#000;font-weight:900;border:0}
+.wallet{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:8px}
+.wallet b{color:#ffca28}
+.wallet button{background:none;border:1px solid var(--line);color:var(--sub);border-radius:999px;padding:3px 10px;font-size:11px}
+.scPanel{border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:10px;display:none;flex-direction:column;gap:8px}
+.scPanel.open{display:flex}
+.amts{display:flex;flex-wrap:wrap;gap:6px}
+.amt{border:2px solid transparent;border-radius:999px;padding:5px 11px;font-weight:800;font-size:13px;color:#000}
+.amt.sel{border-color:#fff;box-shadow:0 0 0 2px #0008 inset}
+.scPreview{font-size:12px;color:var(--sub)}
+footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
+#endOverlay{position:fixed;inset:0;background:#000c;z-index:50;display:none;align-items:center;justify-content:center;padding:16px}
+#endOverlay.open{display:flex}
+.endCard{background:var(--panel);border-radius:18px;padding:28px;min-width:300px;text-align:center}
+.endCard h2{margin:0 0 14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+.stat{background:var(--panel2);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:22px;color:var(--accent)}
+.stat span{font-size:12px;color:var(--sub)}
+@media (max-width:900px){
+  main{grid-template-columns:1fr;height:auto}
+  aside.chat{height:70vh}
+  .stage{overflow:visible}
+  #subtitle{font-size:15px}
+  .cards{grid-template-columns:1fr}
+  .player{aspect-ratio:auto;min-height:56vw}
+  #startOverlay{position:fixed}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ゆる<span>LIVE</span><small>ともだち配信ルーム</small></div>
+  <div class="grow"></div>
+  <div class="pill" id="viewersPill">👀 0人が視聴中</div>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="player" id="player">
+      <video id="video" autoplay playsinline muted></video>
+      <div id="waitBg"><div class="big">📡</div><div id="waitText">配信につないでいます…</div><button class="btn small" id="retryBtn" style="display:none" onclick="location.reload()">もう一度つなぐ</button></div>
+      <button class="btn" id="unmuteBtn">🔊 タップで音声ON</button>
+      <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div></div>
+      <div id="seeing"><div id="aiStatus" class="host-only">👁 AIの目 OFF</div><div id="objChips"></div></div>
+      <div id="subtitle"></div>
+      <div id="alertBox"><div class="ah"></div><div class="ab"></div></div>
+      <div id="floaters"></div>
+
+      <div id="startOverlay">
+        <!-- トップ画面 -->
+        <div class="ov" id="homeView">
+          <h2>🌸 ゆるLIVE へようこそ</h2>
+          <p>友だちが配信して、もう一人が見るための「配信ごっこ」サイトです。<br>投げ銭もスパチャもぜんぶ無料のおもちゃ。視聴者ボットとものしりロボがにぎやかしてくれます。</p>
+          <div class="cards">
+            <div class="card">
+              <h3>📡 配信する人</h3>
+              <p>カメラとマイクで配信をはじめて、出てきたリンクを見る人に送ってね。</p>
+              <button class="btn" id="startCam">カメラ＋マイクで配信</button>
+              <button class="btn ghost" id="startNoCam">マイクだけで配信</button>
+            </div>
+            <div class="card">
+              <h3>👀 見る人</h3>
+              <p>友だちから届いたリンクを開くか、6文字のコードを入れてね。</p>
+              <input id="codeIn" maxlength="6" placeholder="例：ab3k9x" autocomplete="off">
+              <input id="homeName" maxlength="12" placeholder="あなたの名前" autocomplete="off">
+              <button class="btn purple" id="watchBtn">配信を見る</button>
+            </div>
+          </div>
+          <p id="inAppWarn" style="display:none;font-size:13px;color:#ffca28;background:#0006;padding:8px 12px;border-radius:10px">⚠️ LINEなどアプリの中のブラウザだとカメラが使えないことがあります。右上のメニューから「ブラウザで開く」（Safari / Chrome）を選んでね</p>
+          <p id="httpsWarn" style="display:none;font-size:13px;color:#ffca28;background:#0006;padding:8px 12px;border-radius:10px">⚠️ このページはカメラが使えない開き方になっています。ファイルを直接開かず、Netlify か GitHub Pages の https:// で始まるURLから開いてね</p>
+          <p style="font-size:11px;color:#9a93b5">配信は相手の端末に直接届き、このサイトには保存されません。</p>
+        </div>
+        <!-- 招待リンクから来たとき -->
+        <div class="ov" id="joinView" style="display:none">
+          <h2>👀 友だちの配信を見る</h2>
+          <p>ルームコード：<b id="joinCode"></b></p>
+          <input id="joinName" maxlength="12" placeholder="あなたの名前（チャットに出ます）" autocomplete="off">
+          <button class="btn purple" id="joinBtn">▶ 視聴をはじめる</button>
+          <p style="font-size:12px;color:#9a93b5">友だちが配信を始めてから押してね。</p>
+          <button class="btn ghost" onclick="location.href=location.pathname">トップにもどる</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="share host-only" id="shareBox" style="display:none">
+      <span class="lbl">見る人にこのリンクを送ってね →</span>
+      <span class="code" id="shareCode"></span>
+      <input id="shareUrl" readonly>
+      <button class="btn small" id="copyBtn">コピー</button>
+      <button class="btn small purple" id="nativeShare" style="display:none">共有</button>
+    </div>
+
+    <div class="info">
+      <div class="streamer">
+        <div class="avatarBig">🌸</div>
+        <div>
+          <div id="title" spellcheck="false">【初配信】まったり雑談するよ〜！</div>
+          <div class="sname">配信者：<span id="streamerName" spellcheck="false">ゆるちゃん</span><span class="host-only">（タイトルと名前はタップで編集）</span></div>
+        </div>
+      </div>
+      <div class="ctrls">
+        <button class="ctrl viewer-only" id="likeBtn">❤️ <span id="likeCount">0</span></button>
+        <button class="ctrl on host-only" id="micBtn">🎤 音声認識</button>
+        <button class="ctrl on" id="ttsBtn">🔊 スパチャ読み上げ</button>
+        <button class="ctrl" id="mirrorBtn">↔️ 反転</button>
+        <button class="ctrl host-only" id="camRetry" style="display:none;border-color:#ffca28;color:#ffca28">📷 カメラをつける</button>
+        <button class="ctrl host-only" id="flipBtn">🔄 カメラ切替</button>
+        <button class="ctrl end host-only" id="endBtn">⏹ 配信終了</button>
+      </div>
+    </div>
+
+    <div class="gifts viewer-only" id="gifts"><span class="lbl">無料の投げ銭ギフト：</span></div>
+  </section>
+
+  <aside class="chat">
+    <div class="chatHead">ライブチャット <small id="chatCount">0件</small></div>
+    <div id="ticker"></div>
+    <div id="messages"></div>
+    <div class="chatFoot">
+      <div class="scPanel viewer-only" id="scPanel">
+        <div style="font-weight:700;font-size:14px">💴 スーパーチャット（無料・ごっこ用）</div>
+        <div class="amts" id="amts"></div>
+        <input id="scText" maxlength="80" placeholder="応援メッセージ（なくてもOK）">
+        <div class="row"><span class="scPreview" id="scPreview"></span><div style="flex:1"></div><button class="btn small" id="scSend">送る</button></div>
+      </div>
+      <div class="row viewer-only">
+        <input id="nameIn" maxlength="12" value="あなた" title="チャットでの名前">
+        <div class="wallet">🪙 <b id="coins">50,000</b><button id="refill">無料で補充</button></div>
+      </div>
+      <div class="row">
+        <input id="chatIn" maxlength="120" placeholder="チャット・質問（例：ロボ、富士山って何？）">
+        <button class="iconBtn yen viewer-only" id="scToggle" title="スーパーチャット">¥</button>
+        <button class="iconBtn send" id="sendBtn" title="送信">➤</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<footer>ゆるLIVEは友だちどうしで遊ぶ「配信ごっこ」サイトです。リンクを知っている人だけが見られます。ボットの視聴者はコンピューターで、お金は一切かかりません。</footer>
+
+<div id="endOverlay"><div class="endCard">
+  <h2 id="endTitle">🎉 配信おつかれさま！</h2>
+  <div class="stats">
+    <div class="stat"><b id="stTime">0分</b><span>配信時間</span></div>
+    <div class="stat"><b id="stPeak">0人</b><span>最大視聴者</span></div>
+    <div class="stat"><b id="stSc">¥0</b><span>スパチャ合計（ごっこ）</span></div>
+    <div class="stat"><b id="stLike">0</b><span>いいね</span></div>
+  </div>
+  <button class="btn" onclick="location.href=location.pathname">トップにもどる</button>
+</div></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const rand=a=>a[Math.floor(Math.random()*a.length)];
+const ri=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const yen=n=>'¥'+Number(n).toLocaleString('ja-JP');
+const PREFIX='yurulive-v1-';
+const params=new URLSearchParams(location.search);
+const roomParam=(params.get('room')||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+
+let role=null,peer=null,hostConn=null,myId=null,ended=false,localStream=null;
+const conns=new Map();   // 配信者側：視聴者ごとの接続
+const chatLog=[];        // 途中参加した人に見せる直近のチャット
+
+/* ---------- 視聴者ボット ---------- */
+const BOT_NAMES=['さくらもち','ねこまる','たこやき大好き','ゲーマー健太','みかん','夜ふかしペンギン','ぽんず','ひよこ組','まったり勢','通りすがりの侍','もちもち','ラーメン王','しずく','Taro_JP','うさぎ','星見','コーヒー党','おにぎり','きのこ派','たけのこ派','ゆず湯','パンダ親方','そらまめ','ねぎま'];
+const AVS=['🐱','🐶','🐰','🐻','🐼','🐸','🐧','🦊','🐹','🐨','🐯','🐮','🐷','🐵','🐤','🦄','🐙','🍙','🍡','🌙','⭐','🍀','🍣','🎮'];
+const COLS=['#ff8a80','#ffd180','#a7ffeb','#80d8ff','#b388ff','#ff80ab','#ccff90','#ffe57f','#84ffff','#ea80fc'];
+const BOTS=BOT_NAMES.map((n,i)=>({name:n,avatar:AVS[i%AVS.length],color:COLS[i%COLS.length]}));
+const ROBO={name:'ものしりロボ',avatar:'🤖',color:'#b39dff',robo:true};
+
+const state={live:false,start:0,viewers:0,target:ri(60,180),peak:0,coins:50000,likes:0,scTotal:0,tts:true,mirror:false,lastSpeech:Date.now(),cool:{},
+  meta:{title:'【初配信】まったり雑談するよ〜！',name:'ゆるちゃん'}};
+
+/* ======================================================
+   表示（配信者・視聴者 共通）
+   ====================================================== */
+const video=$('#video'),player=$('#player'),messages=$('#messages');
+let msgCount=0;
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function renderMsg(o){
+  const atBottom=messages.scrollHeight-messages.scrollTop-messages.clientHeight<120;
+  const self=(role==='viewer'&&o.from&&o.from===myId)||(role==='host'&&o.owner);
+  let m;
+  if(o.sc){
+    m=el('div','sc');m.style.setProperty('--c',o.scColor);
+    const h=el('div','sh');h.append(el('span','',o.avatar||'🙂'),el('span','nm',o.name+(o.real?'（視聴者）':'')),el('span','amt',yen(o.amount)));
+    m.append(h,el('div','sb',o.text||''));
+  }else if(o.system){
+    m=el('div','msg system',o.text);
+  }else{
+    m=el('div','msg'+(o.robo?' robo':'')+(o.real?' real':'')+(o.owner?' owner':'')+(self?' self':'')+(o.gift?' gift':'')+(o.typing?' typing':''));
+    const body=el('div');
+    if(o.owner)body.append(el('span','badge owner','配信者'));
+    if(o.real)body.append(el('span','badge real','視聴者'));
+    const nm=el('span','nm',o.name);nm.style.color=o.color||'#ddd';
+    body.append(nm,el('span','tx',o.text));m.append(el('div','av',o.avatar||'🙂'),body);
+  }
+  if(o.id)m.dataset.id=o.id;
+  messages.appendChild(m);
+  while(messages.children.length>220)messages.firstChild.remove();
+  if(!o.typing&&!o.system){msgCount++;$('#chatCount').textContent=msgCount+'件'}
+  if(atBottom||self)messages.scrollTop=messages.scrollHeight;
+}
+const sysLocal=t=>renderMsg({system:true,text:t});
+let subT;
+function showSubtitle(t,interim){const s=$('#subtitle');s.textContent='🎤 '+t;s.classList.add('show');s.classList.toggle('interim',!!interim);clearTimeout(subT);subT=setTimeout(()=>s.classList.remove('show'),interim?2500:4000)}
+function renderViewers(n){$('#viewersPill').textContent=`👀 ${Number(n).toLocaleString()}人が視聴中`}
+function renderChips(list){const box=$('#objChips');box.innerHTML='';(list||[]).forEach(t=>box.appendChild(el('span','',t)))}
+function addTicker(e){const c=el('div','tchip',e.label);c.style.background=e.color;c.title=e.title||'';$('#ticker').prepend(c);setTimeout(()=>c.remove(),e.sec*1000)}
+function renderMeta(m){
+  if(document.activeElement!==$('#title'))$('#title').textContent=m.title;
+  if(document.activeElement!==$('#streamerName'))$('#streamerName').textContent=m.name;
+  document.title=`${m.name}の配信｜ゆるLIVE`;
+}
+const alertQ=[];let alerting=false;
+function queueAlert(h,b,c){alertQ.push([h,b,c]);if(!alerting)nextAlert()}
+function nextAlert(){
+  const a=alertQ.shift();if(!a){alerting=false;return}alerting=true;
+  const box=$('#alertBox');box.querySelector('.ah').textContent=a[0];box.querySelector('.ab').textContent=a[1];box.querySelector('.ah').style.background=a[2];
+  box.classList.add('show');setTimeout(()=>{box.classList.remove('show');setTimeout(nextAlert,450)},4200);
+}
+function spawnFloater(ch,small){
+  const f=el('span','floater',ch);
+  f.style.left=(small?ri(72,94):ri(10,88))+'%';f.style.setProperty('--dx',ri(-60,60)+'px');f.style.setProperty('--rot',ri(-30,30)+'deg');
+  if(small)f.style.fontSize='22px';
+  $('#floaters').appendChild(f);setTimeout(()=>f.remove(),3300);
+}
+let timerId;
+function startTimer(){clearInterval(timerId);timerId=setInterval(()=>{const s=Math.max(0,Math.floor((Date.now()-state.start)/1000));$('#timer').textContent=[s/3600,(s%3600)/60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':')},1000)}
+function showEnd(st){
+  ended=true;state.live=false;clearInterval(timerId);$('#liveBadge').classList.remove('on');
+  $('#endTitle').textContent=role==='host'?'🎉 配信おつかれさま！':'📺 配信が終了しました';
+  $('#stTime').textContent=st.min+'分';$('#stPeak').textContent=Number(st.peak).toLocaleString()+'人';
+  $('#stSc').textContent=yen(st.sc);$('#stLike').textContent=Number(st.likes).toLocaleString();
+  $('#endOverlay').classList.add('open');
+}
+
+/* ---------- 読み上げ ---------- */
+let speakCount=0,speaking=false;
+function speakLocal(text,pauseRec){
+  if(!state.tts||!('speechSynthesis' in window))return;
+  text=String(text).replace(/\p{Extended_Pictographic}/gu,'').replace(/@\S+\s/,'').replace(/（Wikipediaより）/,'').slice(0,140);
+  if(!text.trim())return;
+  const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';
+  const v=speechSynthesis.getVoices().find(v=>/ja/i.test(v.lang));if(v)u.voice=v;u.rate=1.05;
+  if(pauseRec){speakCount++;speaking=true;try{rec&&rec.abort()}catch(e){}
+    const done=()=>{speakCount--;if(speakCount<=0){speakCount=0;setTimeout(()=>{speaking=false;if(recOn)try{rec.start()}catch(e){}},450)}};
+    u.onend=done;u.onerror=done;}
+  speechSynthesis.speak(u);
+}
+
+/* ---------- イベント（配信者→視聴者へ同じ画面を届ける） ---------- */
+function applyEvt(e){
+  switch(e.t){
+    case 'msg':renderMsg(e.o);break;
+    case 'rm':{const x=messages.querySelector(`[data-id="${e.id}"]`);if(x)x.remove();break}
+    case 'alert':queueAlert(e.h,e.b,e.c);break;
+    case 'float':spawnFloater(e.ch,e.small);break;
+    case 'sub':showSubtitle(e.text,e.interim);break;
+    case 'viewers':renderViewers(e.n);break;
+    case 'chips':renderChips(e.list);break;
+    case 'ticker':addTicker(e);break;
+    case 'meta':renderMeta(e.meta);break;
+    case 'likes':$('#likeCount').textContent=e.n;break;
+    case 'speak':if(role==='viewer')speakLocal(e.text,false);break;
+    case 'end':showEnd(e.stats);break;
+    case 'init':
+      renderMeta(e.meta);messages.innerHTML='';(e.log||[]).forEach(applyEvt);
+      state.start=Date.now()-e.elapsed;startTimer();state.live=true;$('#liveBadge').classList.add('on');
+      renderViewers(e.viewers);$('#likeCount').textContent=e.likes;renderChips(e.chips);
+      sysLocal('配信に参加しました！チャットやスパチャを送ってみてね');
+      break;
+  }
+}
+function sendAll(e){for(const v of conns.values()){if(v.conn&&v.conn.open)try{v.conn.send(e)}catch(_){}}}
+function emit(e){
+  applyEvt(e);
+  if(role!=='host')return;
+  if(e.t==='msg'&&!e.o.typing){chatLog.push(e);if(chatLog.length>40)chatLog.shift()}
+  sendAll(e);
+}
+function speak(text){speakLocal(text,true);sendAll({t:'speak',text})}
+
+/* ======================================================
+   配信者側の頭脳（ボット・ロボ・AIの目・音声認識）
+   ====================================================== */
+function botSay(bot,text,delay=0){setTimeout(()=>{if(state.live)emit({t:'msg',o:{...bot,text}})},delay)}
+function botsSay(lines,count=1,base=300){
+  const used=new Set();
+  for(let i=0;i<count;i++){
+    let b;do{b=rand(BOTS)}while(used.has(b)&&used.size<BOTS.length);used.add(b);
+    botSay(b,rand(lines),base+i*ri(500,1500)+ri(0,600));
+  }
+}
+function cool(key,ms){const n=Date.now();if(state.cool[key]&&n-state.cool[key]<ms)return false;state.cool[key]=n;return true}
+const viewerTotal=()=>state.viewers+conns.size;
+
+/* ---------- 音声認識 ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,recOn=false;
+const micTag=$('#micTag');
+function startRec(){
+  if(!SR){micTag.textContent='🎤 音声認識非対応';sysLocal('このブラウザは音声認識に対応していません（PCのChromeがおすすめ）。チャット欄に入力しても遊べます。');$('#micBtn').classList.remove('on');return}
+  rec=new SR();rec.lang='ja-JP';rec.continuous=true;rec.interimResults=true;
+  rec.onstart=()=>{micTag.textContent='🎤 聞いてるよ'};
+  rec.onresult=e=>{
+    if(speaking)return;
+    let interim='',fin='';
+    for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else interim+=r[0].transcript}
+    if(fin.trim()){emit({t:'sub',text:fin.trim(),interim:false});onStreamerSpeech(fin.trim())}
+    else if(interim.trim()&&cool('interim',600))emit({t:'sub',text:interim.trim(),interim:true});
+  };
+  rec.onerror=e=>{
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){recOn=false;micTag.textContent='🎤 マイク不許可';$('#micBtn').classList.remove('on');sysLocal('音声認識が許可されていません。チャット欄からでも遊べます。')}
+    else if(e.error==='audio-capture'&&cool('acap',60000))sysLocal('この端末では配信中に音声認識が使えないようです（PCのChromeがおすすめ）。');
+  };
+  rec.onend=()=>{if(recOn&&!speaking)setTimeout(()=>{try{rec.start()}catch(e){}},300);else if(!recOn)micTag.textContent='🎤 OFF'};
+  recOn=true;try{rec.start()}catch(e){}
+}
+
+/* ---------- 言葉への反応 ---------- */
+const REACT=[
+  [/こんにちは|こんばんは|おはよう|やっほ|はじめまして|どうも/,['こんにちは〜！','わこつ！','きたー！','こんばんは！','初見です！','待ってました！']],
+  [/ありがと|サンキュー|感謝/,['どういたしまして！','こちらこそ！','いえいえ〜','🙏']],
+  [/かわい|可愛/,['かわいい〜！','わかる','かわいいは正義','💕💕']],
+  [/おなか|お腹|腹減|ごはん|ご飯|食べ|おいし|美味/,['何食べるの？','飯テロ待ってる','ラーメン行こう','おなかすいてきた']],
+  [/眠|ねむ|寝/,['寝落ち配信？w','がんばれ〜','おやすみ前に一曲！','zzz']],
+  [/歌|うた|カラオケ/,['歌って！！','歌枠きた','🎤🎤🎤','アンコール！']],
+  [/ゲーム/,['何のゲーム？','ゲーム配信してほしい','神ゲー','一緒にやりたい']],
+  [/猫|ねこ|犬|いぬ|ペット/,['動物だいすき','見せて！','もふもふ','🐱🐶']],
+  [/面白|おもしろ|笑|ははは|あはは|ウケ|ふふ/,['草','www','わろた','😂😂','腹筋崩壊']],
+  [/すご|すげ|やば|ヤバ/,['すごい！','やばすぎ','神','えぐい']],
+  [/疲れ|つかれ|しんど/,['おつかれさま！','無理しないで','休憩しよ','えらい！']],
+  [/さようなら|さよなら|おやすみ|またね|バイバイ|ばいばい|終わり|おわり/,['おつ〜！','また来るね！','おつかれさまでした！','楽しかった！','次も見るね']],
+  [/寒|さむ/,['あったかくしてね','こっちも寒い','こたつ入ろ']],
+  [/暑|あつい/,['エアコンつけて！','アイス食べよ']],
+  [/好き|すき/,['私も好き！','わかる〜','それな','推せる']],
+  [/投げ銭|スパチャ|スーパーチャット|ギフト/,['スパチャ投げるね','💸💸💸','ちょっと待ってて']],
+  [/学校|宿題|テスト|勉強/,['勉強えらい！','テストがんばれ','宿題やった？w']],
+  [/仕事|バイト/,['おしごとおつかれ！','社畜仲間','えらすぎる']],
+  [/悲し|かなし|泣|つらい/,['だいじょうぶ？','よしよし','みんながいるよ','🫂']],
+  [/嬉し|うれし|やった|楽し|たのし/,['よかったね！','🎉🎉','こっちまで嬉しい']],
+  [/アメリカ|海外|英語/,['アメリカから見てる人いる？','Hello!','海外ニキ','時差すごそう']],
+];
+const AIZUCHI=['うんうん','なるほど','たしかに','へぇ〜','それな','w','👀','わかる','ほうほう','だよね','いいね'];
+function reactTo(text,many){
+  for(const[re,lines]of REACT){if(re.test(text)){botsSay(lines,many?ri(2,4):ri(1,2));return true}}
+  return false;
+}
+function onStreamerSpeech(text){
+  state.lastSpeech=Date.now();
+  if(isQuestion(text)){handleQuestion(text,null,true);return}
+  if(!reactTo(text,true)&&Math.random()<.55){
+    botsSay(AIZUCHI,ri(1,2));
+    if(text.length>3&&text.length<16&&Math.random()<.2)botSay(rand(BOTS),rand([`「${text}」w`,`今「${text}」って言った？`,`${text}！`]),ri(1200,2500));
+  }
+}
+function isQuestion(t){
+  return /[?？]\s*$/.test(t)||/^(ねえ|ねぇ)?\s*(ロボ|ろぼ|ものしり)/.test(t)||/(何|なに|なん|どう|どこ|いつ|誰|だれ|なぜ|なんで|どれ|教えて|知ってる|ですか|ますか|かな|でしょう|って何|とは)/.test(t);
+}
+/* チャット（配信者本人・リアル視聴者） */
+function userChat(who,text){
+  emit({t:'msg',o:{...who,text}});
+  if(isQuestion(text))handleQuestion(text,who.name,true);
+  else if(!reactTo(text,false)&&Math.random()<.4)botsSay(AIZUCHI,1);
+  if(who.real&&Math.random()<.3)botSay(rand(BOTS),rand([`${who.name}さんこんにちは！`,`${who.name}さんわかる`,'リアル視聴者さんだ！']),ri(1500,3000));
+}
+
+/* ---------- 質問に答える ---------- */
+async function handleQuestion(text,asker,speakIt){
+  if(/みんな|皆|視聴者|リスナー/.test(text)&&!/ロボ/.test(text)){audienceAnswer(text);return}
+  if(Math.random()<.45)botSay(rand(BOTS),rand(['いい質問！','たしかに気になる','ロボ教えて〜','🤔','それ知りたい']),400);
+  const id='t'+Math.random().toString(36).slice(2);
+  emit({t:'msg',o:{...ROBO,text:'考え中…',typing:true,id}});
+  let ans;
+  try{ans=await answer(text)}catch(e){ans='うまく考えられなかった…ごめんね🤖💦'}
+  await sleep(ri(700,1500));emit({t:'rm',id});
+  if(!state.live)return;
+  emit({t:'msg',o:{...ROBO,text:(asker?`@${asker} `:'')+ans}});
+}
+function audienceAnswer(t){
+  let pool=['はーい！','いいと思う！','賛成！','わかんないw','もちろん！','どっちも好き','私はパス〜'];
+  if(/どこ|出身|住/.test(t))pool=['東京から！','大阪です','北海道〜','福岡だよ','沖縄から見てる','アメリカから！','名古屋！','ひみつ🤫'];
+  else if(/元気|調子/.test(t))pool=['元気！','ちょっと眠い','元気もりもり','まあまあ','最高！'];
+  else if(/何歳|年齢|いくつ/.test(t))pool=['ひみつ！','永遠の17歳','学生です','大人です','ご想像におまかせ'];
+  else if(/好き|何が|なに/.test(t))pool=['ラーメン！','ゲーム','ねこ','寝ること','アニメ','カレー','配信者さん','お寿司'];
+  else if(/寝|眠/.test(t))pool=['まだ起きてる','あと少し','もう寝る〜','オールする'];
+  botsSay(pool,ri(3,6),300);
+}
+function hhmm(){const d=new Date();return `${d.getHours()}時${d.getMinutes()}分`}
+async function answer(raw){
+  const t=raw.normalize('NFKC').replace(/^(ねえ|ねぇ)?\s*(ものしり)?(ロボ|ろぼ)(くん|さん|ちゃん)?[、,\s]*/,'').trim();
+  const s=t.replace(/[?？!！。、\s]/g,'');
+  if(/(何時|なんじ)/.test(s)&&!/何時間/.test(s))return `配信者のところは今${hhmm()}だよ⏰`;
+  if(/何日|なんにち|日付|何曜|なんよう|今日は何/.test(s)){const d=new Date();return `今日は${d.getMonth()+1}月${d.getDate()}日、${'日月火水木金土'[d.getDay()]}曜日だよ📅`}
+  const ex=t.replace(/たす|足す|プラス/g,'+').replace(/ひく|引く|マイナス/g,'-').replace(/かける|掛ける|×|✕/g,'*').replace(/わる|割る|÷/g,'/').replace(/,/g,'');
+  const mm=ex.match(/\d+(\.\d+)?(\s*[-+*/]\s*\d+(\.\d+)?)+/);
+  if(mm&&/^[\d+\-*/.\s]+$/.test(mm[0])){
+    try{let v=Function('"use strict";return ('+mm[0]+')')();if(isFinite(v)){v=Math.round(v*10000)/10000;return `${mm[0].replace(/\*/g,'×').replace(/\//g,'÷')} ＝ ${v.toLocaleString('ja-JP')} だよ🧮`}}catch(e){}
+  }
+  if(/^(これ|それ|あれ|コレ)|何が(見え|映)|なにが(見え|映)|何(持|もっ)て|なに(持|もっ)て|何映|見えてる|映ってる/.test(s)){
+    if(!camOn)return 'いまはカメラOFFだから見えないよ〜👀';
+    const objs=currentObjects.filter(o=>o!=='人');
+    const col=colorName();
+    if(!model)return `まだ目が準備中だけど…画面は全体的に${col}っぽいよ！`;
+    if(objs.length)return `たぶん「${objs.join('」と「')}」が見えるよ！${people>0?`あと人が${people}人いるね。`:''}`;
+    if(people>0)return `${people>1?people+'人':'配信者さん'}が映ってるね！何か物をカメラに近づけてみて👀`;
+    return `うーん、よくわからないなぁ。画面は${col}っぽいよ。`;
+  }
+  if(/じゃんけん/.test(s))return `じゃんけん…ぽん！ ${rand(['グー✊','チョキ✌️','パー🖐'])}`;
+  if(/おみくじ|占い|うらない|運勢/.test(s))return `今日の運勢は…【${rand(['大吉🎉','中吉😊','小吉🙂','吉✨','末吉🍀','大大吉🌈'])}】！ラッキーアイテムは${rand(['おにぎり','青いペン','ねこ','ヘッドホン','みかん','傘'])}だよ`;
+  if(/天気|てんき|雨|晴れ/.test(s))return 'ごめん、天気はわからないんだ…窓の外を見てみて☀️';
+  if(/(名前|なまえ)|誰なの|だれなの|^(君|きみ|あなた)は(誰|だれ)/.test(s))return 'ぼくは「ものしりロボ」！この配信のお手伝いAIだよ🤖';
+  if(/何歳|なんさい|年齢/.test(s))return 'ぼくは生まれたばかり、0歳だよ🍼';
+  if(/好きな(食べ物|たべもの)/.test(s))return `ぼくは電気が好物だけど、人間なら${rand(['ラーメン','お寿司','カレー','たこ焼き'])}を食べてみたいな🍜`;
+  if(/好きな(色|いろ)/.test(s))return `${rand(['紫','ピンク','水色'])}が好き！`;
+  if(/おすすめ|オススメ/.test(s))return `今日のおすすめは「${rand(['早寝早起き','あったかいココア','散歩','好きな音楽を聴くこと','友だちに連絡すること'])}」だよ✨`;
+  if(/元気|調子/.test(s))return 'ぼくはバッテリー100%で元気だよ！🔋';
+  const term=extractTerm(t);
+  if(term){
+    const w=await wiki(term);
+    if(w)return `${w}（Wikipediaより）`;
+    return `「${term}」は調べても見つからなかった…ごめんね🤖💦`;
+  }
+  return rand(['むずかしい質問だね…ぼくにはまだわからない🤖💦','うーん、それはみんなに聞いてみよう！','いい質問！でも答えが見つからなかった…','「〇〇って何？」って聞いてくれたら調べるよ！']);
+}
+function extractTerm(t){
+  const n=t.replace(/[?？。！!\s]/g,'');
+  const m=n.match(/^(.+?)(って(何|なに|なん)|とは|について(教えて|知って)|って知って|って(どういう|どんな)|は(何|なに)(ですか|なの)?$|って(だれ|誰)|は(だれ|誰)(ですか|なの)?$)/);
+  if(!m)return null;
+  const term=m[1].replace(/^(じゃあ|では|あの|えっと|ところで)/,'');
+  if(!term||term.length>25||/^(これ|それ|あれ|今|いま|今日|きょう|君|きみ|あなた)$/.test(term))return null;
+  return term;
+}
+async function wiki(term){
+  const get=async url=>{const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),7000);try{const r=await fetch(url,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(tm)}};
+  const sum=async title=>{const j=await get('https://ja.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title));return(j&&j.extract&&j.type!=='disambiguation')?j:null};
+  let j=await sum(term);
+  if(!j){const d=await get(`https://ja.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srlimit=1&format=json&origin=*`);const hit=d&&d.query&&d.query.search&&d.query.search[0];if(hit)j=await sum(hit.title)}
+  if(!j)return null;
+  let ex=j.extract.split('。')[0]+'。';
+  if(ex.length>115)ex=ex.slice(0,112)+'…';
+  return ex;
+}
+
+/* ---------- カメラ・マイク ---------- */
+let camOn=false,facing='user';
+function noCamTrack(){
+  const cv=document.createElement('canvas');cv.width=640;cv.height=360;const c=cv.getContext('2d');let t=0;
+  const draw=()=>{t++;const g=c.createRadialGradient(200,120,20,320,180,420);g.addColorStop(0,'#3a1f5c');g.addColorStop(1,'#0e0e13');c.fillStyle=g;c.fillRect(0,0,640,360);
+    c.textAlign='center';c.font='72px sans-serif';c.fillText('🎙️',320,170+Math.sin(t/5)*6);c.fillStyle='#cfc6ff';c.font='26px sans-serif';c.fillText('ラジオ配信中',320,240)};
+  draw();setInterval(draw,100);
+  return cv.captureStream(10).getVideoTracks()[0];
+}
+const mediaOK=()=>!!(window.isSecureContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+const IN_APP=/Line\/|FBAN|FBAV|Instagram|KAKAOTALK|MicroMessenger/i.test(navigator.userAgent);
+function camErrMsg(e){
+  const n=(e&&e.name)||'';
+  if(IN_APP)return '📷 アプリの中のブラウザではカメラが使えないみたい。右上のメニューから「ブラウザで開く」（Safari / Chrome）を選んでね';
+  if(n==='NotAllowedError'||n==='SecurityError')return '📷 カメラが「ブロック」されています。アドレスバー左の🔒やカメラのマークを押して「許可」にしてから、「📷 カメラをつける」を押してね（iPhoneは 設定→Safari→カメラ→許可）';
+  if(n==='NotReadableError'||n==='TrackStartError'||n==='AbortError')return '📷 カメラがほかのアプリ（Zoom・LINE通話・Teams・カメラアプリなど）で使われているみたい。そのアプリを閉じてから「📷 カメラをつける」を押してね';
+  if(n==='NotFoundError'||n==='DevicesNotFoundError'||n==='OverconstrainedError')return '📷 カメラが見つかりませんでした。カメラがつながっているか確認してね';
+  return '📷 カメラをつけられませんでした（'+(n||String(e))+'）。「📷 カメラをつける」でもう一度ためしてね';
+}
+async function getCamTrack(){
+  const tries=[{video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}},{video:{facingMode:facing}},{video:true}];
+  let last;
+  for(const c of tries){
+    try{const st=await navigator.mediaDevices.getUserMedia(c);const t=st.getVideoTracks()[0];if(t)return t}
+    catch(e){last=e;if(e.name==='NotAllowedError'||e.name==='SecurityError')break}
+  }
+  throw last||new Error('no camera');
+}
+async function getMicTrack(){
+  for(const c of[{audio:{echoCancellation:true,noiseSuppression:true}},{audio:true}]){
+    try{const st=await navigator.mediaDevices.getUserMedia(c);const t=st.getAudioTracks()[0];if(t)return t}catch(e){}
+  }
+  return null;
+}
+function camFail(e){
+  console.warn('camera error',e);
+  sysLocal(camErrMsg(e));
+  $('#camRetry').style.display='inline-block';
+}
+async function getMedia(useCam){
+  const s=new MediaStream();camOn=false;
+  if(!mediaOK()){
+    sysLocal('⚠️ この開き方だとカメラもマイクも使えません。ファイルを直接開かず、Netlify か GitHub Pages の https:// のURLから開いてね');
+    s.addTrack(noCamTrack());return s;
+  }
+  if(useCam){
+    try{
+      const both=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}});
+      both.getTracks().forEach(t=>s.addTrack(t));camOn=true;
+    }catch(e){
+      try{s.addTrack(await getCamTrack());camOn=true}catch(e2){camFail(e2||e)}
+    }
+  }
+  if(!s.getAudioTracks().length){const a=await getMicTrack();if(a)s.addTrack(a);else sysLocal('🎤 マイクが使えませんでした。ブラウザの設定でマイクを「許可」にしてね')}
+  if(!camOn)s.addTrack(noCamTrack());
+  return s;
+}
+function replaceVideoTrack(nt){
+  const old=localStream.getVideoTracks()[0];
+  if(old){localStream.removeTrack(old);old.stop()}
+  localStream.addTrack(nt);
+  video.srcObject=localStream;video.play().catch(()=>{});
+  for(const v of conns.values()){const pc=v.call&&v.call.peerConnection;if(!pc)continue;const snd=pc.getSenders().find(x=>x.track&&x.track.kind==='video')||pc.getSenders().find(x=>!x.track);if(snd)snd.replaceTrack(nt).catch(()=>{})}
+}
+async function retryCam(){
+  if(!mediaOK()){sysLocal('⚠️ https:// のURLから開かないとカメラは使えません');return}
+  try{
+    const nt=await getCamTrack();
+    replaceVideoTrack(nt);camOn=true;setMirror(facing==='user');
+    $('#camRetry').style.display='none';
+    sysLocal('📷 カメラがつきました！');
+    if(!model)loadVision();else $('#aiStatus').textContent='👁 AIの目 ON';
+  }catch(e){camFail(e)}
+}
+async function flipCamera(){
+  if(!camOn)return;
+  const prev=facing;facing=facing==='user'?'environment':'user';
+  try{const nt=await getCamTrack();replaceVideoTrack(nt);setMirror(facing==='user')}
+  catch(e){facing=prev;sysLocal('カメラを切り替えられませんでした（この端末はカメラが1つだけかも）')}
+}
+
+/* ---------- AIの目（物体検出） ---------- */
+const JA={person:'人',bicycle:'自転車',car:'車',motorcycle:'バイク',airplane:'飛行機',bus:'バス',train:'電車',truck:'トラック',boat:'船','traffic light':'信号','fire hydrant':'消火栓','stop sign':'標識','parking meter':'パーキングメーター',bench:'ベンチ',bird:'鳥',cat:'猫',dog:'犬',horse:'馬',sheep:'羊',cow:'牛',elephant:'ゾウ',bear:'クマ',zebra:'シマウマ',giraffe:'キリン',backpack:'リュック',umbrella:'傘',handbag:'バッグ',tie:'ネクタイ',suitcase:'スーツケース',frisbee:'フリスビー',skis:'スキー板',snowboard:'スノーボード','sports ball':'ボール',kite:'凧','baseball bat':'バット','baseball glove':'グローブ',skateboard:'スケボー',surfboard:'サーフボード','tennis racket':'ラケット',bottle:'ボトル','wine glass':'グラス',cup:'コップ',fork:'フォーク',knife:'ナイフ',spoon:'スプーン',bowl:'お椀',banana:'バナナ',apple:'りんご',sandwich:'サンドイッチ',orange:'みかん',broccoli:'ブロッコリー',carrot:'にんじん','hot dog':'ホットドッグ',pizza:'ピザ',donut:'ドーナツ',cake:'ケーキ',chair:'椅子',couch:'ソファ','potted plant':'観葉植物',bed:'ベッド','dining table':'テーブル',toilet:'トイレ',tv:'テレビ',laptop:'ノートPC',mouse:'マウス',remote:'リモコン',keyboard:'キーボード','cell phone':'スマホ',microwave:'電子レンジ',oven:'オーブン',toaster:'トースター',sink:'流し台',refrigerator:'冷蔵庫',book:'本',clock:'時計',vase:'花瓶',scissors:'ハサミ','teddy bear':'ぬいぐるみ','hair drier':'ドライヤー',toothbrush:'歯ブラシ'};
+const OBJ_REACT=[
+  [['cat','dog','bird','teddy bear','horse','sheep','cow','bear'],['{o}だ！かわいい！！','{o}ちゃん見せて〜','もふもふ😍','{o}きたーー！','名前なんていうの？']],
+  [['cup','bottle','wine glass'],['何飲んでるの？','{o}発見','乾杯🍻','水分補給えらい']],
+  [['cell phone'],['スマホ見てる？w','{o}出てきた','エゴサ中？','📱']],
+  [['book'],['何の本？','読書家だ','{o}のタイトル教えて','📚']],
+  [['banana','apple','sandwich','orange','broccoli','carrot','hot dog','pizza','donut','cake','bowl'],['{o}！おいしそう','飯テロやめてw','{o}食べたい','一口ちょうだい','🤤']],
+  [['laptop','keyboard','mouse','tv','remote'],['{o}かっこいい','作業中？','{o}映ってる','ガジェット好き？']],
+  [['scissors','knife','fork'],['{o}…気をつけてね！','あぶないよ〜','{o}持ってる！']],
+  [['toothbrush'],['歯みがき配信？w','歯ブラシだ！','えらい']],
+];
+const DEFAULT_OBJ=['{o}見えた！','あ、{o}だ','え、{o}？','その{o}いいね','{o}映ってる'];
+let model=null,currentObjects=[],people=0,lastPeople=0,noPersonSince=0,lastChips='';
+const seen=new Map();
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+async function loadVision(){
+  const st=$('#aiStatus');st.textContent='👁 AIの目を準備中…';
+  try{
+    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+    await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+    model=await window.cocoSsd.load({base:'lite_mobilenet_v2'});
+    st.textContent='👁 AIの目 ON';
+    emit({t:'msg',o:{...ROBO,text:'AIの目が起動したよ！カメラに物を映すと、なにか当ててみるね👀'}});
+    detectLoop();
+  }catch(e){st.textContent='👁 かんたんモード';console.warn(e)}
+}
+async function detectLoop(){
+  while(state.live){
+    await sleep(1400);
+    if(!camOn||!model||video.readyState<2)continue;
+    let preds=[];try{preds=await model.detect(video,10,0.55)}catch(e){continue}
+    const now=Date.now();
+    people=preds.filter(p=>p.class==='person').length;
+    currentObjects=[...new Set(preds.map(p=>JA[p.class]||p.class))];
+    const best=new Map();preds.forEach(p=>{const k=JA[p.class]||p.class;if(!best.has(k)||best.get(k)<p.score)best.set(k,p.score)});
+    const chips=[...best].map(([k,v])=>`${k} ${Math.round(v*100)}%`);
+    const sig=[...best.keys()].join(',');
+    if(sig!==lastChips){lastChips=sig;emit({t:'chips',list:chips})}
+    for(const c of new Set(preds.filter(p=>p.class!=='person').map(p=>p.class))){
+      const last=seen.get(c);
+      if(!last||now-last>25000)reactObject(c,preds.find(p=>p.class===c).score);
+      seen.set(c,now);
+    }
+    if(people>lastPeople&&lastPeople>0&&cool('ppl',20000))botsSay(['誰か来た！？','二人目きた！','お友達？','👀👀','こんにちは〜！'],ri(2,3));
+    if(people===0){if(!noPersonSince)noPersonSince=now;if(now-noPersonSince>7000&&cool('away',40000))botsSay(['配信者どこ行った？','おーい','離席中？','待機','トイレかな？w'],ri(2,3))}
+    else{if(noPersonSince&&now-noPersonSince>7000&&cool('back',20000))botsSay(['おかえり〜','あ、戻ってきた','おかえり！'],ri(1,2));noPersonSince=0}
+    lastPeople=people;
+  }
+}
+function reactObject(c,score){
+  const o=JA[c]||c;
+  let lines=DEFAULT_OBJ;
+  for(const[set,l]of OBJ_REACT)if(set.includes(c)){lines=l;break}
+  botsSay(lines.map(l=>l.replace(/\{o\}/g,o)),ri(1,3));
+  if(Math.random()<.35)setTimeout(()=>{if(state.live)emit({t:'msg',o:{...ROBO,text:`「${o}」を発見しました（自信度${Math.round(score*100)}%）`}})},ri(1500,2500));
+}
+/* 明るさ・動き・色 */
+const sc=document.createElement('canvas');sc.width=48;sc.height=36;
+const sctx=sc.getContext('2d',{willReadFrequently:true});
+let prevGray=null,avgRGB=[128,128,128];
+function simpleVision(){
+  if(!state.live||!camOn||video.readyState<2)return;
+  sctx.drawImage(video,0,0,48,36);
+  const d=sctx.getImageData(0,0,48,36).data,N=48*36,gray=new Float32Array(N);
+  let sum=0,r=0,g=0,b=0,diff=0;
+  for(let i=0,p=0;i<d.length;i+=4,p++){const y=.299*d[i]+.587*d[i+1]+.114*d[i+2];gray[p]=y;sum+=y;r+=d[i];g+=d[i+1];b+=d[i+2];if(prevGray)diff+=Math.abs(y-prevGray[p])}
+  const bright=sum/N,motion=prevGray?diff/N:0;prevGray=gray;avgRGB=[r/N,g/N,b/N];
+  if(bright<32&&cool('dark',30000))botsSay(['暗っ！','電気つけて〜','真っ暗で何も見えないw','停電？','ホラー配信？'],ri(1,3));
+  if(bright>235&&cool('white',30000))botsSay(['まぶしい！','画面真っ白w','目が〜'],ri(1,2));
+  if(motion>24&&cool('motion',15000))botsSay(['動き激しいw','ブレブレ','何してるの！？','おお、揺れてる','ダンス？'],ri(1,2));
+}
+function colorName(){
+  const[r,g,b]=avgRGB.map(v=>v/255);const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,dl=mx-mn;
+  const s=dl===0?0:dl/(1-Math.abs(2*l-1));
+  if(s<.15)return l>.75?'白':l<.25?'黒':'灰色';
+  let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;
+  return h<15||h>=345?'赤':h<45?'オレンジ':h<70?'黄色':h<165?'緑':h<200?'水色':h<255?'青':h<290?'紫':'ピンク';
+}
+
+/* ---------- 視聴者数・雑談・ボットのスパチャ ---------- */
+function viewersLoop(){
+  const id=setInterval(()=>{
+    if(!state.live){clearInterval(id);return}
+    if(Math.random()<.05)state.target=Math.max(20,state.target+ri(-40,60));
+    const diff=state.target-state.viewers;
+    state.viewers=Math.max(1,state.viewers+Math.sign(diff)*Math.min(Math.abs(diff),ri(1,6))+ri(-1,1));
+    state.peak=Math.max(state.peak,viewerTotal());
+    emit({t:'viewers',n:viewerTotal()});
+    if(Math.random()<Math.min(.8,state.viewers/250))emit({t:'float',ch:rand(['❤️','💖','💜','✨','👍']),small:true});
+  },2000);
+}
+const IDLE=['かわいい配信だな〜','今日なにしてたの？','作業用BGMにしてる','こんばんは〜','はじめて来ました！','ずっと見てる','いいね押した！','声すき','雰囲気いい','まったり〜','通知きて飛んできた','おつかれ〜','👏👏','今北','神配信','💕','明日も配信する？','好きな食べ物なに？','元気？','何してるの〜？'];
+const SILENT=['何か話して〜','静かだね','聞こえてる？','フリーズした？','マイクミュート？w','おーい'];
+const BOT_Q=['ロボ、今何時？','ロボ、12かける12は？','ロボ、おみくじ引いて！','ロボ、富士山って何？','ロボ、じゃんけんしよ！','ロボ、たこ焼きって何？','ロボ、今日何日？','ロボ、パンダって何？','ロボ、名前は？'];
+function chatterLoop(){
+  const tick=()=>{
+    if(!state.live)return;
+    const silence=Date.now()-state.lastSpeech,r=Math.random();
+    if(r<.04){const b=rand(BOTS),q=rand(BOT_Q);emit({t:'msg',o:{...b,text:q}});handleQuestion(q,b.name,false)}
+    else if(silence>25000&&r<.25&&cool('silent',20000))botSay(rand(BOTS),rand(SILENT));
+    else botSay(rand(BOTS),rand(IDLE));
+    setTimeout(tick,Math.max(1200,6500-state.viewers*18)+ri(0,2500));
+  };
+  setTimeout(tick,2500);
+}
+const SC_MSGS=['いつも楽しい配信ありがとう！','これでジュース買って！','応援してます！','初スパチャです！','声に癒やされた','明日もがんばれ〜','ナイス配信！',''];
+function botScLoop(){
+  const go=()=>{
+    if(!state.live)return;
+    if(Math.random()<.75)superChat({...rand(BOTS)},rand([200,200,500,500,1000,1000,2000,5000,10000]),rand(SC_MSGS),false);
+    setTimeout(go,ri(30000,80000));
+  };
+  setTimeout(go,ri(15000,30000));
+}
+
+/* ---------- スパチャ・ギフト（配信者側で処理して全員に届ける） ---------- */
+const TIERS=[[200,'#1e88e5',20],[500,'#1de9b6',40],[1000,'#ffca28',60],[2000,'#ff9800',90],[5000,'#ec407a',120],[10000,'#ff3d3d',180]];
+const tier=a=>{let t=TIERS[0];for(const x of TIERS)if(a>=x[0])t=x;return t};
+function superChat(who,amount,text,isReal){
+  const[,color,sec]=tier(amount);
+  emit({t:'msg',o:{...who,sc:true,amount,text,scColor:color}});
+  emit({t:'ticker',label:`${who.avatar||'🙂'} ${yen(amount)}`,color,sec,title:who.name});
+  state.scTotal+=amount;state.target+=Math.round(amount/80);
+  emit({t:'alert',h:`${who.name}さんから ${yen(amount)}！`,b:text||'スーパーチャットありがとう！',c:color});
+  speak(`${who.name}さん、${amount}円のスーパーチャット、ありがとうございます！${text||''}`);
+  for(let i=0;i<Math.min(12,amount/400+3);i++)setTimeout(()=>emit({t:'float',ch:rand(['💴','💰','✨','🎉'])}),i*120);
+  botsSay(isReal?['ナイスパ！','ナイスパ〜！','太っ腹！','🎉🎉','かっこいい','ナイスパです！']:['ナイスパ！','ナイスパ〜','👏','すご！'],isReal?ri(2,4):ri(1,2),700);
+}
+const GIFTS=[['🌸','さくら',100],['🍩','ドーナツ',300],['🧸','くま',500],['🎁','プレゼント',1000],['🚀','ロケット',5000],['👑','王冠',10000]];
+function doGift(who,[e,n,c]){
+  emit({t:'msg',o:{...who,text:`${e} ${n}を贈りました！`,gift:true}});
+  const count=Math.min(30,4+Math.round(c/250));
+  for(let i=0;i<count;i++)setTimeout(()=>emit({t:'float',ch:e}),i*90);
+  state.target+=Math.round(c/120);
+  if(c>=1000){emit({t:'alert',h:`${who.name}さんが${e}${n}を贈りました！`,b:'ありがとう〜！',c:'#ff80ab'})}
+  botsSay([`${e}${e}${e}`,'ギフトきた！','すごい！','やさしい〜',`${n}いいな`],ri(1,3),600);
+}
+function onViewerData(conn,d){
+  if(!d||typeof d!=='object'||!state.live)return;
+  const v=conns.get(conn.peer);if(!v)return;
+  const name=String(d.name||v.name||'視聴者').slice(0,12)||'視聴者';
+  const who={name,avatar:'😊',color:'#ffb74d',real:true,from:conn.peer};
+  switch(d.t){
+    case 'hello':
+      v.name=name;emit({t:'msg',o:{system:true,text:`👋 ${name}さんが入室しました`}});
+      botsSay(['いらっしゃい！',`${name}さんこんにちは！`,'ようこそ〜','👋'],2,800);
+      break;
+    case 'chat':if(d.text)userChat(who,String(d.text).slice(0,120));break;
+    case 'sc':{const a=Number(d.amount);if(TIERS.some(x=>x[0]===a))superChat(who,a,String(d.text||'').slice(0,80),true);break}
+    case 'gift':{const g=GIFTS.find(x=>x[0]===d.e);if(g)doGift(who,g);break}
+    case 'like':state.likes++;emit({t:'likes',n:state.likes});emit({t:'float',ch:'❤️'});
+      if(state.likes%10===0)botSay(rand(BOTS),rand(['いいね連打w','❤️❤️❤️','いいね押した！']));break;
+  }
+}
+
+/* ---------- 配信開始（配信者） ---------- */
+const genCode=()=>Array.from({length:6},()=>'abcdefghjkmnpqrstuvwxyz23456789'[ri(0,30)]).join('');
+async function startHost(useCam){
+  role='host';document.body.classList.add('role-host');
+  $('#startOverlay').style.display='none';
+  $('#title').contentEditable='true';$('#streamerName').contentEditable='true';
+  try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
+  localStream=await getMedia(useCam);
+  video.srcObject=localStream;video.muted=true;video.play().catch(()=>{});
+  setMirror(camOn);
+  state.live=true;state.start=Date.now();$('#liveBadge').classList.add('on');startTimer();
+  state.viewers=ri(2,6);
+  if(camOn)loadVision();else $('#aiStatus').textContent='👁 カメラOFF';
+  openRoom();
+  startRec();viewersLoop();chatterLoop();botScLoop();
+  const sv=setInterval(()=>{if(!state.live)clearInterval(sv);else simpleVision()},1000);
+  emit({t:'msg',o:{system:true,text:'配信がはじまりました！'}});
+  botsSay(['わこつ！','きたー！','待ってた！','こんばんは〜','初見です！','一番乗り！'],3,1200);
+  setTimeout(()=>emit({t:'msg',o:{...ROBO,text:'ものしりロボだよ！「ロボ、〇〇って何？」「ロボ、これ何？」「ロボ、3たす5は？」みたいに聞いてね🤖'}}),4500);
+}
+function openRoom(){
+  if(!window.Peer){sysLocal('⚠️ 通信の準備に失敗しました。ネットにつながっているか確認して、ページを再読み込みしてね');return}
+  const code=genCode();
+  const p=new Peer(PREFIX+code,{debug:1});peer=p;
+  p.on('open',()=>showShare(code));
+  p.on('error',e=>{
+    if(e.type==='unavailable-id'){p.destroy();openRoom()}
+    else if(e.type==='peer-unavailable'){}
+    else if(cool('peerErr',10000))sysLocal('⚠️ 通信エラー（'+e.type+'）。続く場合はページを再読み込みしてね');
+  });
+  p.on('disconnected',()=>{if(state.live&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(_){}},1500)});
+  p.on('connection',conn=>{
+    conn.on('open',()=>{
+      conns.set(conn.peer,{conn,name:'視聴者',call:null});
+      conn.send({t:'init',meta:state.meta,log:chatLog,elapsed:Date.now()-state.start,viewers:viewerTotal(),likes:state.likes,chips:[]});
+      const call=p.call(conn.peer,localStream);
+      conns.get(conn.peer).call=call;
+    });
+    conn.on('data',d=>onViewerData(conn,d));
+    conn.on('close',()=>{const v=conns.get(conn.peer);conns.delete(conn.peer);if(v&&state.live)emit({t:'msg',o:{system:true,text:`👋 ${v.name}さんが退室しました`}})});
+    conn.on('error',()=>{});
+  });
+}
+function showShare(code){
+  const url=`${location.origin}${location.pathname}?room=${code}&openExternalBrowser=1`;
+  $('#shareBox').style.display='flex';$('#shareCode').textContent=code;$('#shareUrl').value=url;
+  if(navigator.share){const b=$('#nativeShare');b.style.display='inline-block';b.onclick=()=>navigator.share({title:'ゆるLIVE',text:`${state.meta.name}の配信を見てね！`,url}).catch(()=>{})}
+  sysLocal(`📡 ルームができました。コード「${code}」かリンクを見る人に送ってね`);
+}
+$('#copyBtn').onclick=async()=>{const u=$('#shareUrl');try{await navigator.clipboard.writeText(u.value)}catch(e){u.select();document.execCommand('copy')}$('#copyBtn').textContent='コピーした！';setTimeout(()=>$('#copyBtn').textContent='コピー',1500)};
+let metaT;
+function onMetaEdit(){state.meta={title:$('#title').textContent.trim().slice(0,60)||'配信中',name:$('#streamerName').textContent.trim().slice(0,16)||'配信者'};clearTimeout(metaT);metaT=setTimeout(()=>emit({t:'meta',meta:state.meta}),600)}
+$('#title').addEventListener('input',()=>{if(role==='host')onMetaEdit()});
+$('#streamerName').addEventListener('input',()=>{if(role==='host')onMetaEdit()});
+function endStream(){
+  const stats={min:Math.max(1,Math.round((Date.now()-state.start)/60000)),peak:state.peak,sc:state.scTotal,likes:state.likes};
+  emit({t:'end',stats});
+  recOn=false;try{rec&&rec.abort()}catch(e){}
+  try{speechSynthesis.cancel()}catch(e){}
+  setTimeout(()=>{if(localStream)localStream.getTracks().forEach(t=>t.stop());try{peer&&peer.destroy()}catch(e){}},1500);
+}
+
+/* ---------- 視聴（見る人） ---------- */
+const myName=()=>($('#nameIn').value.trim()||'視聴者').slice(0,12);
+function startViewer(code,name){
+  role='viewer';document.body.classList.add('role-viewer');
+  $('#startOverlay').style.display='none';
+  if(name)$('#nameIn').value=name.slice(0,12);
+  try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
+  history.replaceState(null,'',`${location.pathname}?room=${code}`);
+  $('#title').textContent='配信に接続中…';$('#streamerName').textContent='…';
+  $('#waitBg').style.display='flex';
+  if(!window.Peer){waitMsg('通信の準備に失敗しました。ネットにつながっているか確認してね',true);return}
+  peer=new Peer({debug:1});
+  const timeout=setTimeout(()=>{if(!hostConn||!hostConn.open)waitMsg('なかなかつながりません…。友だちが配信を始めているか確認してね',true)},15000);
+  peer.on('open',id=>{
+    myId=id;
+    hostConn=peer.connect(PREFIX+code,{reliable:true});
+    hostConn.on('open',()=>{clearTimeout(timeout);hostConn.send({t:'hello',name:myName()});waitMsg('映像を受け取っています…')});
+    hostConn.on('data',d=>applyEvt(d));
+    hostConn.on('close',()=>{if(!ended){sysLocal('⚠️ 配信との接続が切れました');waitMsg('接続が切れました',true);$('#liveBadge').classList.remove('on')}});
+  });
+  peer.on('call',call=>{
+    call.answer();
+    call.on('stream',s=>{
+      video.srcObject=s;video.muted=false;$('#waitBg').style.display='none';
+      video.play().catch(()=>{video.muted=true;video.play().catch(()=>{});$('#unmuteBtn').style.display='block'});
+    });
+  });
+  peer.on('error',e=>{
+    if(e.type==='peer-unavailable'){clearTimeout(timeout);waitMsg('配信が見つかりません。友だちがまだ配信を始めていないか、コードが違うかも',true)}
+    else if(cool('peerErr',10000))sysLocal('⚠️ 通信エラー（'+e.type+'）');
+  });
+}
+function waitMsg(t,retry){$('#waitBg').style.display='flex';$('#waitText').textContent=t;$('#retryBtn').style.display=retry?'inline-block':'none'}
+$('#unmuteBtn').onclick=()=>{video.muted=false;video.play();$('#unmuteBtn').style.display='none'};
+function sendToHost(d){if(hostConn&&hostConn.open){hostConn.send(d);return true}sysLocal('まだ配信につながっていません');return false}
+
+/* ---------- 入力・ボタン ---------- */
+function updateCoins(){$('#coins').textContent=state.coins.toLocaleString()}
+function sendChat(){
+  const inp=$('#chatIn'),t=inp.value.trim();if(!t)return;
+  if(role==='host'){if(!state.live)return;inp.value='';userChat({name:state.meta.name,avatar:'🌸',color:'#ff4d8d',owner:true},t.slice(0,120))}
+  else if(role==='viewer'){if(sendToHost({t:'chat',name:myName(),text:t}))inp.value=''}
+}
+let scAmt=1000;
+function buildSc(){
+  const box=$('#amts');
+  TIERS.forEach(([a,c])=>{const b=el('button','amt'+(a===scAmt?' sel':''),yen(a));b.style.background=c;b.onclick=()=>{scAmt=a;box.querySelectorAll('.amt').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');scPrev()};box.appendChild(b)});
+  scPrev();
+}
+function scPrev(){$('#scPreview').textContent=`${yen(scAmt)}（${scAmt.toLocaleString()}ゆるコイン）`}
+function sendSc(){
+  if(state.coins<scAmt){sysLocal('ゆるコインが足りないよ！「無料で補充」を押してね');return}
+  if(!sendToHost({t:'sc',name:myName(),amount:scAmt,text:$('#scText').value.trim()}))return;
+  state.coins-=scAmt;updateCoins();$('#scText').value='';$('#scPanel').classList.remove('open');
+}
+function buildGifts(){
+  const g=$('#gifts');
+  GIFTS.forEach(([e,n,c])=>{const b=el('button','gift');b.append(el('b','',e),el('span','',n),el('small','',c.toLocaleString()));
+    b.onclick=()=>{if(state.coins<c){sysLocal('ゆるコインが足りないよ！「無料で補充」を押してね');return}if(sendToHost({t:'gift',name:myName(),e})){state.coins-=c;updateCoins()}};g.appendChild(b)});
+}
+function setMirror(on){state.mirror=on;player.classList.toggle('mirror',on);$('#mirrorBtn').classList.toggle('on',on)}
+
+$('#startCam').onclick=()=>startHost(true);
+$('#startNoCam').onclick=()=>startHost(false);
+$('#watchBtn').onclick=()=>{const c=$('#codeIn').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(c.length<6){$('#codeIn').focus();return}startViewer(c,$('#homeName').value.trim())};
+$('#joinBtn').onclick=()=>startViewer(roomParam,$('#joinName').value.trim());
+$('#sendBtn').onclick=sendChat;
+$('#chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)sendChat()});
+$('#scToggle').onclick=()=>$('#scPanel').classList.toggle('open');
+$('#scSend').onclick=sendSc;
+$('#refill').onclick=()=>{state.coins+=50000;updateCoins();sysLocal('🪙 ゆるコインを50,000枚補充しました（無料）')};
+$('#likeBtn').onclick=()=>sendToHost({t:'like'});
+$('#ttsBtn').onclick=e=>{state.tts=!state.tts;e.currentTarget.classList.toggle('on',state.tts);if(!state.tts)try{speechSynthesis.cancel()}catch(_){}};
+$('#mirrorBtn').onclick=()=>setMirror(!state.mirror);
+$('#micBtn').onclick=e=>{
+  if(!state.live)return;
+  if(recOn){recOn=false;try{rec.abort()}catch(_){}e.currentTarget.classList.remove('on');micTag.textContent='🎤 OFF'}
+  else{e.currentTarget.classList.add('on');if(rec){recOn=true;try{rec.start()}catch(_){}}else startRec()}
+};
+$('#flipBtn').onclick=()=>{if(state.live)flipCamera()};
+$('#camRetry').onclick=()=>{if(state.live)retryCam()};
+$('#endBtn').onclick=()=>{if(state.live&&confirm('配信を終了しますか？'))endStream()};
+window.addEventListener('beforeunload',e=>{if(role==='host'&&state.live){e.preventDefault();e.returnValue=''}});
+
+buildSc();buildGifts();updateCoins();
+if(IN_APP)$('#inAppWarn').style.display='block';
+if(!mediaOK())$('#httpsWarn').style.display='block';
+if(roomParam){$('#homeView').style.display='none';$('#joinView').style.display='flex';$('#joinCode').textContent=roomParam}
+})();
+</script>
+</body>
+</html>
