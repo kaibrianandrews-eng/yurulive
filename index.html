@@ -1039,8 +1039,9 @@ $('#musicVol').oninput=e=>{if(musicGain)musicGain.gain.value=e.target.value/100}
 let sharing=false,screenStream=null,camKeep=null,screenAudioSrc=null;
 async function startShare(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){sysLocal('🖥 この端末では画面共有ができません（スマホは非対応）。パソコンの Chrome / Edge / Safari で配信してね');return}
+  sysLocal('🖥 出てきた画面で「画面全体」を選ぶと、タブやアプリを変えてもそのまま見えます');
   let ss;
-  try{ss=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}},audio:true})}
+  try{ss=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30},displaySurface:'monitor'},audio:true,selfBrowserSurface:'exclude',surfaceSwitching:'include',monitorTypeSurfaces:'include',systemAudio:'include'})}
   catch(e){if(e.name!=='NotAllowedError'&&e.name!=='AbortError')sysLocal('🖥 画面共有を始められませんでした（'+e.name+'）');return}
   if(!state.live){ss.getTracks().forEach(t=>t.stop());return}
   const st=ss.getVideoTracks()[0];if(!st){ss.getTracks().forEach(t=>t.stop());return}
@@ -1054,7 +1055,9 @@ async function startShare(){
   setMirror(false);
   $('#shareBtn').textContent='🛑 共有をやめる';$('#shareBtn').classList.add('on');
   emit({t:'share',on:true});
-  sysLocal(at?'🖥 画面共有中です（パソコンの音も一緒に届いています）':'🖥 画面共有中です。やめるときは「🛑 共有をやめる」を押してね');
+  const surf=(st.getSettings&&st.getSettings().displaySurface)||'';
+  sysLocal(surf==='browser'?'🖥 いまは「タブ」だけを共有中です。タブを変えても見せたいときは、いったん「🛑 共有をやめる」を押して「画面全体」を選び直してね':surf==='window'?'🖥 いまは「ウィンドウ」を共有中です。ほかのアプリも見せたいときは「画面全体」を選び直してね':'🖥 画面全体を共有中です。タブやアプリを変えても、そのまま見えます');
+  if(at)sysLocal('🔊 パソコンの音も一緒に届いています');
   botsSay(['画面共有きた！','見える見える','何見せてくれるの？','👀👀','おお〜'],ri(2,3),800);
 }
 async function stopShare(){
