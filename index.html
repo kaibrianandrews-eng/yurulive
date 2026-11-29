@@ -155,6 +155,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
 .music .ctrl.on{border-color:#1de9b6;background:#1de9b622}
 .music input[type=range]{width:120px;accent-color:var(--accent)}
 .mnote{font-size:11px;color:var(--sub)}
+.music select,.music input[type=password]{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 12px;font-size:13px;font-family:inherit;outline:none}
 @media (max-width:900px){
   main{grid-template-columns:1fr;height:auto}
   aside.chat{height:70vh}
@@ -257,6 +258,20 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <button class="ctrl" id="fsBtn">⛶ 全画面</button>
         <button class="ctrl end host-only" id="endBtn">⏹ 配信終了</button>
       </div>
+    </div>
+
+    <div class="music host-only" id="aiBox">
+      <div class="mhead">🧠 AI <span id="aiState">オフ（かんたんモード）</span></div>
+      <div class="row">
+        <select id="aiEngine">
+          <option value="off">かんたんモード（AIなし）</option>
+          <option value="local">無料AI（このパソコンで動く）</option>
+          <option value="claude">Claude API（APIキーが必要）</option>
+        </select>
+        <input id="aiKey" type="password" placeholder="Claude APIキー（sk-ant-…）" autocomplete="off" style="display:none;flex:1;min-width:200px">
+        <button class="ctrl" id="aiStart">▶ AIを起動</button>
+      </div>
+      <div class="mnote" id="aiNote"></div>
     </div>
 
     <div class="music host-only" id="musicBox">
@@ -529,7 +544,9 @@ function reactTo(text,many){
 }
 function onStreamerSpeech(text){
   state.lastSpeech=Date.now();
+  pushRecent(recentSpeech,text,8);
   if(isQuestion(text)){handleQuestion(text,null,true);return}
+  if(aiReact('speech',text))return;
   if(!reactTo(text,true)&&Math.random()<.55){
     botsSay(AIZUCHI,ri(1,2));
     if(text.length>3&&text.length<16&&Math.random()<.2)botSay(rand(BOTS),rand([`「${text}」w`,`今「${text}」って言った？`,`${text}！`]),ri(1200,2500));
@@ -541,19 +558,25 @@ function isQuestion(t){
 /* チャット（配信者本人・リアル視聴者） */
 function userChat(who,text){
   emit({t:'msg',o:{...who,text}});
+  pushRecent(recentChat,`${who.name}：${text}`,10);
   if(isQuestion(text))handleQuestion(text,who.name,true);
+  else if(aiReact('chat',text)){}
   else if(!reactTo(text,false)&&Math.random()<.4)botsSay(AIZUCHI,1);
   if(who.real&&Math.random()<.3)botSay(rand(BOTS),rand([`${who.name}さんこんにちは！`,`${who.name}さんわかる`,'リアル視聴者さんだ！']),ri(1500,3000));
 }
 
 /* ---------- 質問に答える ---------- */
 async function handleQuestion(text,asker,speakIt){
-  if(/みんな|皆|視聴者|リスナー/.test(text)&&!/ロボ/.test(text)){audienceAnswer(text);return}
+  if(/みんな|皆|視聴者|リスナー/.test(text)&&!/ロボ/.test(text)){if(aiReady)aiCrowd(text,asker);else audienceAnswer(text);return}
   if(Math.random()<.45)botSay(rand(BOTS),rand(['いい質問！','たしかに気になる','ロボ教えて〜','🤔','それ知りたい']),400);
   const id='t'+Math.random().toString(36).slice(2);
   emit({t:'msg',o:{...ROBO,text:'考え中…',typing:true,id}});
   let ans;
-  try{ans=await answer(text)}catch(e){ans='うまく考えられなかった…ごめんね🤖💦'}
+  try{
+    const quick=/(何時|なんじ|何日|なんにち|日付|何曜|じゃんけん|おみくじ|占い|運勢)/.test(text)||/\d+\s*(たす|足す|ひく|引く|かける|掛ける|わる|割る|[-+*/×÷])\s*\d+/.test(text.normalize('NFKC'));
+    ans=(aiReady&&!quick)?await aiAnswer(text,asker):null;
+    if(!ans)ans=await answer(text);
+  }catch(e){ans='うまく考えられなかった…ごめんね🤖💦'}
   await sleep(ri(700,1500));emit({t:'rm',id});
   if(!state.live)return;
   emit({t:'msg',o:{...ROBO,text:(asker?`@${asker} `:'')+ans}});
@@ -807,7 +830,7 @@ function chatterLoop(){
     const silence=Date.now()-state.lastSpeech,r=Math.random();
     if(r<.04){const b=rand(BOTS),q=rand(BOT_Q);emit({t:'msg',o:{...b,text:q}});handleQuestion(q,b.name,false)}
     else if(silence>25000&&r<.25&&cool('silent',20000))botSay(rand(BOTS),rand(SILENT));
-    else botSay(rand(BOTS),rand(IDLE));
+    else if(!(aiReady&&r<.3&&aiReact('idle')))botSay(rand(BOTS),rand(IDLE));
     setTimeout(tick,Math.max(1200,6500-state.viewers*18)+ri(0,2500));
   };
   setTimeout(tick,2500);
@@ -889,6 +912,7 @@ async function startHost(useCam){
   if(camOn)loadVision();else $('#aiStatus').textContent='👁 カメラOFF';
   openRoom();
   startRec();viewersLoop();chatterLoop();botScLoop();
+  if($('#aiEngine').value!=='off')startAI();
   const sv=setInterval(()=>{if(!state.live)clearInterval(sv);else simpleVision()},1000);
   emit({t:'msg',o:{system:true,text:'配信がはじまりました！'}});
   botsSay(['わこつ！','きたー！','待ってた！','こんばんは〜','初見です！','一番乗り！'],3,1200);
@@ -1090,6 +1114,120 @@ $('#fsBtn').onclick=()=>{
   else if(player.webkitRequestFullscreen)player.webkitRequestFullscreen();
   else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();
 };
+
+/* ---------- 本物のAI ---------- */
+let aiEngine='off',aiReady=false,aiLoading=false,webllmEngine=null,aiChain=Promise.resolve(),aiPending=0,lastSnapAt=0,lastReact=0;
+const recentSpeech=[],recentChat=[];
+function pushRecent(arr,item,max){arr.push(item);while(arr.length>max)arr.shift()}
+function aiSetState(t){$('#aiState').textContent=t}
+const AI_NOTES={
+  off:'今までどおり、決まったセリフでにぎやかします。',
+  local:'初回だけ約1.9GBダウンロードします（2回目からはすぐ起動）。パソコンの Chrome / Edge が必要です。お金はかかりません。',
+  claude:'APIキーはこのパソコンの中だけに保存され、見ている人には送られません。カメラや共有画面に映っているものも見て反応します。使った分だけ Anthropic への料金がかかります。'
+};
+function aiUi(){const e=$('#aiEngine').value;$('#aiKey').style.display=e==='claude'?'block':'none';$('#aiNote').textContent=AI_NOTES[e];$('#aiStart').textContent=e==='off'?'✓ 決定':'▶ AIを起動'}
+async function claudeCall(prompt,img,max){
+  const content=img?[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img}},{type:'text',text:prompt}]:prompt;
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':$('#aiKey').value.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:max||200,messages:[{role:'user',content}]})});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok)throw new Error(r.status===401?'APIキーが正しくありません':r.status===429?'使いすぎか、残高が足りないかも':String((j&&j.error&&j.error.message)||('エラー '+r.status)).slice(0,60));
+  return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();
+}
+async function startAI(){
+  const e=$('#aiEngine').value;
+  try{localStorage.setItem('yl_ai',e)}catch(_){}
+  if(aiLoading)return;
+  aiReady=false;aiEngine=e;
+  if(e==='off'){aiSetState('オフ（かんたんモード）');return}
+  aiLoading=true;
+  if(e==='claude'){
+    const k=$('#aiKey').value.trim();
+    if(!k){aiSetState('APIキーを入れてね');$('#aiKey').focus();aiLoading=false;return}
+    try{localStorage.setItem('yl_ckey',k)}catch(_){}
+    aiSetState('接続を確認中…');
+    try{await claudeCall('「OK」とだけ返してください',null,10);aiReady=true;aiSetState('✅ Claude で動いています')}
+    catch(err){aiSetState('❌ '+err.message)}
+  }else{
+    if(!navigator.gpu){aiSetState('❌ このブラウザでは無料AIが動きません（パソコンの Chrome / Edge で開いてね）');aiLoading=false;return}
+    aiSetState('AIを読み込み中… 0%');
+    try{
+      const webllm=await import('https://esm.run/@mlc-ai/web-llm@0.2');
+      if(!webllmEngine)webllmEngine=await webllm.CreateMLCEngine('gemma-2-2b-jpn-it-q4f16_1-MLC',{initProgressCallback:p=>aiSetState('AIを読み込み中… '+Math.round((p.progress||0)*100)+'%（初回だけ時間がかかります）')});
+      aiReady=true;aiSetState('✅ 無料AIで動いています');
+    }catch(err){console.warn(err);aiSetState('❌ 読み込めませんでした（'+String(err&&err.message||err).slice(0,60)+'）')}
+  }
+  aiLoading=false;
+  if(aiReady&&state.live)emit({t:'msg',o:{...ROBO,text:'🧠 AIが起動したよ！ここからはぼくも視聴者のみんなも、ちゃんと考えて返事するね'}});
+}
+function aiRun(prompt,opt={}){
+  if(!aiReady)return Promise.resolve(null);
+  if(opt.low&&aiPending>0)return Promise.resolve(null);
+  aiPending++;
+  const job=aiChain.then(async()=>{
+    try{
+      if(aiEngine==='claude')return await claudeCall(prompt,opt.img||null,opt.max||200);
+      const r=await webllmEngine.chat.completions.create({messages:[{role:'user',content:prompt}],max_tokens:opt.max||150,temperature:opt.temp==null?0.8:opt.temp});
+      return String(r.choices[0].message.content||'').trim();
+    }catch(e){console.warn(e);if(aiEngine==='claude'&&/APIキー|残高/.test(e.message))aiSetState('❌ '+e.message);return null}
+    finally{aiPending--}
+  });
+  aiChain=job.catch(()=>{});
+  return job;
+}
+function snapshot(){
+  if((!camOn&&!sharing)||video.readyState<2||!video.videoWidth)return null;
+  const w=512,h=Math.round(512*video.videoHeight/video.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;
+  try{c.getContext('2d').drawImage(video,0,0,w,h);return c.toDataURL('image/jpeg',0.6).split(',')[1]}catch(e){return null}
+}
+function aiContext(){
+  const objs=currentObjects.filter(o=>o!=='人');
+  const view=sharing?'いまは画面共有中':camOn?`カメラに映っているもの：${people?'人'+people+'人、':''}${objs.join('、')||'とくになし'}`:'カメラはオフ';
+  return `配信者の名前：${state.meta.name}\n配信タイトル：${state.meta.title}\nいまの時刻：${hhmm()}\n${view}\n${nowTitle?'流れている音楽：'+nowTitle+'\n':''}配信者が最近話したこと：\n${recentSpeech.slice(-4).map(s=>'・'+s).join('\n')||'・（まだ何も話していない）'}\n最近のチャット：\n${recentChat.slice(-6).map(c=>'・'+c).join('\n')||'・（なし）'}`;
+}
+function cleanAI(s,max){
+  s=String(s).split('\n').map(x=>x.trim()).filter(Boolean)[0]||'';
+  s=s.replace(/\*\*/g,'').replace(/^(ものしりロボ|ロボ|答え|回答)\s*[：:]\s*/,'').replace(/^[「『"]+|[」』"]+$/g,'').trim();
+  return s.length>max?s.slice(0,max)+'…':s;
+}
+async function aiAnswer(text,asker){
+  const img=aiEngine==='claude'?snapshot():null;
+  const p=`あなたはライブ配信のお手伝いAI「ものしりロボ」です。\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です）\n':''}\n${asker?asker+'さん':'配信者'}からの質問：「${text}」\n\nルール：やさしい日本語で、2文以内・80文字以内で答えてください。わからないことは正直に「わからない」と言ってください。こわい話・大人向けの話・人を傷つける話はしません。答えの文だけを書いてください。`;
+  const r=await aiRun(p,{img,max:160,temp:0.6});
+  return r?cleanAI(r,110):null;
+}
+function pickBots(n){return [...BOTS].sort(()=>Math.random()-.5).slice(0,n)}
+async function aiViewers(task,n,opt={}){
+  const bots=pickBots(5);
+  let img=null;
+  if(aiEngine==='claude'&&opt.img){img=snapshot();if(img)lastSnapAt=Date.now()}
+  const p=`あなたはライブ配信を見ている視聴者たちになりきって、チャットを書きます。\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です。見えたものにも反応してください）\n':''}\n${task}\n\n書き方：${n}行だけ書く。1行に1人、「名前：コメント」の形。名前は次から選ぶ：${bots.map(b=>b.name).join('、')}\nコメントは25文字以内の、くだけた楽しい日本語。絵文字や「w」を使ってもいい。いやなこと・大人向けのことは書かない。説明は書かずにチャットだけ書いてください。`;
+  const r=await aiRun(p,{img,max:200,temp:0.9,low:opt.low});
+  if(!r||!state.live)return false;
+  let k=0;
+  for(const line of r.split('\n')){
+    const m=line.trim().replace(/^[-・*\d.\s]+/,'').match(/^(.{1,16}?)\s*[:：]\s*(.+)$/);
+    if(!m)continue;
+    const bot=BOTS.find(b=>b.name===m[1].replace(/\*/g,'').trim())||bots[k%bots.length];
+    const text=cleanAI(m[2],40);if(!text)continue;
+    botSay(bot,text,400+k*ri(900,1800));
+    if(++k>=n)break;
+  }
+  return k>0;
+}
+function aiCrowd(q,asker){aiViewers(`${asker?asker+'さん':'配信者'}がみんなに質問しました：「${q}」\nこの質問に、視聴者それぞれが自分の答えを返してください。`,4).then(ok=>{if(!ok)audienceAnswer(q)})}
+function aiReact(kind,text){
+  if(!aiReady)return false;
+  const now=Date.now(),gap=aiEngine==='claude'?5000:8000;
+  if(now-lastReact<gap)return false;
+  lastReact=now;
+  const task=kind==='speech'?`配信者がいま「${text}」と言いました。これに視聴者が反応してください。`:kind==='chat'?`視聴者の「${text}」というチャットに、ほかの視聴者が反応してください。`:'いまの配信の様子について、視聴者として自由にコメントしてください。';
+  aiViewers(task,kind==='idle'?2:3,{low:true,img:kind!=='chat'&&now-lastSnapAt>15000});
+  return true;
+}
+$('#aiEngine').onchange=aiUi;
+$('#aiStart').onclick=()=>startAI();
+try{$('#aiEngine').value=localStorage.getItem('yl_ai')||'off';$('#aiKey').value=localStorage.getItem('yl_ckey')||''}catch(e){}
+aiUi();
 
 /* ---------- コラボ ---------- */
 function showCollab(on,name){
