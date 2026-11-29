@@ -189,7 +189,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
       <video id="video2" autoplay playsinline></video><div class="vlabel" id="label1"></div><div class="vlabel" id="label2"></div>
       <div id="waitBg"><div class="big">📡</div><div id="waitText">配信につないでいます…</div><button class="btn small" id="retryBtn" style="display:none" onclick="location.reload()">もう一度つなぐ</button></div>
       <button class="btn" id="unmuteBtn">🔊 タップで音声ON</button>
-      <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div><div class="tag" id="musicTag" style="display:none"></div><div class="tag" id="shareTag" style="display:none;background:#7c4dffcc">🖥 画面共有中</div></div>
+      <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div><div class="tag host-only" id="aiTag" style="display:none;cursor:pointer"></div><div class="tag" id="musicTag" style="display:none"></div><div class="tag" id="shareTag" style="display:none;background:#7c4dffcc">🖥 画面共有中</div></div>
       <div id="seeing"><div id="aiStatus" class="host-only">👁 AIの目 OFF</div><div id="objChips"></div></div>
       <div id="subtitle"></div>
       <div id="alertBox"><div class="ah"></div><div class="ab"></div></div>
@@ -276,7 +276,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
       </div>
     </div>
 
-    <div class="music host-only" id="aiBox">
+    <div class="music host-only" id="aiBox" style="display:none">
       <div class="mhead">🧠 AI <span id="aiState">オフ（かんたんモード）</span></div>
       <div class="row">
         <select id="aiEngine">
@@ -1176,7 +1176,12 @@ $('#fsBtn').onclick=()=>{
 let aiEngine='off',aiReady=false,aiLoading=false,webllmEngine=null,aiChain=Promise.resolve(),aiPending=0,lastSnapAt=0,lastReact=0;
 const recentSpeech=[],recentChat=[];
 function pushRecent(arr,item,max){arr.push(item);while(arr.length>max)arr.shift()}
-function aiSetState(t){$('#aiState').textContent=t}
+function aiSetState(t){
+  $('#aiState').textContent=t;
+  const g=$('#aiTag');if(!g)return;
+  const m=t[0]==='✅'?'🧠 AI ON':t[0]==='⏳'?'🧠 AI 休憩中':t[0]==='❌'?'🧠 AI エラー':/^オフ/.test(t)?'':'🧠 AI 準備中';
+  g.textContent=m;g.style.display=m?'block':'none';g.onclick=()=>sysLocal('🧠 '+t);
+}
 const AI_NOTES={
   off:'今までどおり、決まったセリフでにぎやかします。',
   groq:'無料で登録して作ったAPIキーを入れるだけ。ダウンロードなしで、スマホでも動きます。無料枠には1日の上限があるので、ロボの答えを優先して、ボットの雑談は30秒に1回くらいにしています。',
@@ -1203,7 +1208,7 @@ async function groqCall(prompt,max){
   if($('#aiState').textContent.startsWith('⏳'))aiSetState('✅ Groq（無料）で動いています');
   return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
 }
-let lastPollAt=0;
+let lastPollAt=0,pollFails=0;
 async function pollCall(prompt,retry){
   lastPollAt=Date.now();
   let r;
@@ -1267,9 +1272,12 @@ function aiRun(prompt,opt={}){
       if(aiEngine==='pollinations'){
         const wait=lastPollAt+31000-Date.now();
         if(wait>0){if(opt.low)return null;await sleep(wait)}
-        try{return await pollCall(prompt)}
-        catch(pe){
-          console.warn(pe);
+        try{const out=await pollCall(prompt);pollFails=0;return out}
+        catch(pe0){
+          let pe=pe0;
+          if(pe.message==='POLLBUSY'&&!opt.low){await sleep(10000);try{const out=await pollCall(prompt);pollFails=0;return out}catch(pe2){pe=pe2}}
+          console.warn(pe);pollFails++;
+          if(pollFails>=3&&cool('pollwarn',300000))sysLocal('🧠 AIが混んでいて答えられないことが続いています。スマホの場合はWi-Fiにつなぐと直ることがあります（そのあいだは、ふつうの返事になります）');
           if($('#groqKey').value.trim()&&Date.now()>=aiCoolUntil){try{return await groqCall(prompt,opt.max||200)}catch(ge){console.warn(ge)}}
           if(pe.message==='POLLBUSY')aiSetState('⏳ AIが混んでいるので少し休憩中（そのあいだは、ふつうの返事になります）');
           return null;
@@ -1302,7 +1310,7 @@ async function aiAnswer(text,asker){
   const img=aiEngine==='claude'?snapshot():null;
   const p=`あなたはライブ配信のお手伝いAI「ものしりロボ」です。\n【ロボの性格】元気で物知り、ちょっぴりドジ。一人称は「ぼく」、語尾は「〜だよ」「〜だね」。\n【このサイトの使い方（聞かれたら答える）】スパチャは右下の「¥」ボタン（お金はかからないおもちゃ）／ギフトは画面下のボタン／いいねは❤️ボタン／見る人はトップ画面の「▶ 参加」で入れる／コラボはトップ画面で4ケタのコラボコードを入れる／⛶ボタンで全画面\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です）\n':''}\n${asker?asker+'さん':'配信者'}からの質問：「${text}」\n\nルール：やさしい日本語で、2文以内・80文字以内で答えてください。わからないことは正直に「わからない」と言ってください。こわい話・大人向けの話・人を傷つける話はしません。答えの文だけを書いてください。`;
   const r=await aiRun(p,{img,max:160,temp:0.6});
-  return r?cleanAI(r,110):null;
+  return r?'🧠 '+cleanAI(r,110):null;
 }
 function pickBots(n){return [...BOTS].sort(()=>Math.random()-.5).slice(0,n)}
 async function aiViewers(task,n,opt={}){
@@ -1327,12 +1335,16 @@ function aiCrowd(q,asker){aiViewers(`${asker?asker+'さん':'配信者'}がみ�
 function aiReact(kind,text){
   if(!aiReady||(aiEngine==='groq'&&Date.now()<aiCoolUntil))return false;
   if(kind==='idle'&&aiEngine==='groq')return false;
-  const now=Date.now(),gap=aiEngine==='claude'?5000:aiEngine==='groq'?30000:aiEngine==='pollinations'?60000:8000;
+  const now=Date.now(),gap=aiEngine==='claude'?5000:aiEngine==='groq'?30000:aiEngine==='pollinations'?32000:8000;
   if(now-lastReact<gap)return false;
   if(aiEngine==='pollinations'&&now-lastPollAt<31000)return false;
   lastReact=now;
   const task=kind==='speech'?`配信者がいま「${text}」と言いました。これに視聴者が反応してください。`:kind==='chat'?`視聴者の「${text}」というチャットに、ほかの視聴者が反応してください。`:'いまの配信の様子について、視聴者として自由にコメントしてください。';
-  aiViewers(task,kind==='idle'?2:3,{low:true,img:kind!=='chat'&&now-lastSnapAt>15000});
+  aiViewers(task,kind==='idle'?2:3,{low:true,img:kind!=='chat'&&now-lastSnapAt>15000}).then(ok=>{
+    if(ok||!state.live)return;
+    if(kind==='idle')botSay(rand(BOTS),rand(IDLE));
+    else if(!reactTo(text||'',kind==='speech'))botsSay(AIZUCHI,ri(1,2));
+  });
   return true;
 }
 let memory=[],memName='',speechSinceMem=0;
