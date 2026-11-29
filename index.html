@@ -22,7 +22,22 @@ main{display:grid;grid-template-columns:1fr 390px;gap:16px;padding:16px;height:c
 .stage{display:flex;flex-direction:column;gap:12px;min-width:0;overflow:auto}
 .player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;width:100%;flex:none;box-shadow:0 10px 40px #0008}
 .player video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
-.player.mirror video{transform:scaleX(-1)}
+.player.mirror #video{transform:scaleX(-1)}
+.player.mirror2 #video2{transform:scaleX(-1)}
+#video2{display:none;position:absolute;top:0;right:0;width:50%;height:100%;object-fit:contain;background:#000}
+.player.duo #video{width:50%}
+.player.duo #video2{display:block}
+.vlabel{display:none;position:absolute;bottom:8px;z-index:5;background:#000a;font-size:12px;padding:3px 8px;border-radius:6px}
+.player.duo .vlabel{display:block}
+#label1{left:8px}
+#label2{left:calc(50% + 8px)}
+.lobby{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto}
+.lobbyItem{display:flex;align-items:center;gap:8px;background:#0006;border-radius:10px;padding:8px 10px;text-align:left}
+.lobbyItem .li{flex:1;min-width:0}
+.lobbyItem .li b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lobbyItem .li span{font-size:11px;color:#bbb}
+.lobbyEmpty{font-size:12px;color:#9a93b5;padding:8px;line-height:1.6}
+.badge.collab{background:#1de9b6;color:#000}
 .player:fullscreen{border-radius:0;aspect-ratio:auto;width:100%;height:100%}
 #waitBg{display:none;position:absolute;inset:0;z-index:4;background:radial-gradient(circle at 30% 30%,#3a1f5c,#0e0e13 70%);align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:15px;color:#cfc6ff;text-align:center;padding:20px}
 #waitBg .big{font-size:56px;animation:pulse 1.6s infinite}
@@ -162,6 +177,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
   <section class="stage">
     <div class="player" id="player">
       <video id="video" autoplay playsinline muted></video>
+      <video id="video2" autoplay playsinline></video><div class="vlabel" id="label1"></div><div class="vlabel" id="label2"></div>
       <div id="waitBg"><div class="big">📡</div><div id="waitText">配信につないでいます…</div><button class="btn small" id="retryBtn" style="display:none" onclick="location.reload()">もう一度つなぐ</button></div>
       <button class="btn" id="unmuteBtn">🔊 タップで音声ON</button>
       <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div><div class="tag" id="musicTag" style="display:none"></div><div class="tag" id="shareTag" style="display:none;background:#7c4dffcc">🖥 画面共有中</div></div>
@@ -183,12 +199,15 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
               <button class="btn ghost" id="startNoCam">マイクだけで配信</button>
             </div>
             <div class="card">
-              <h3>👀 見る人</h3>
-              <p>友だちから届いたリンクを開くか、6文字のコードを入れてね。</p>
-              <input id="codeIn" maxlength="6" placeholder="例：ab3k9x" autocomplete="off">
+              <h3>👀 いま配信中</h3>
               <input id="homeName" maxlength="12" placeholder="あなたの名前" autocomplete="off">
-              <button class="btn purple" id="watchBtn">配信を見る</button>
+              <div class="lobby" id="lobby"><div class="lobbyEmpty">配信をさがしています…</div></div>
             </div>
+          </div>
+          <div class="card" style="width:100%">
+            <h3>🤝 コラボする</h3>
+            <p>配信している人の画面に出ている4ケタの「コラボコード」を入れてね。カメラとマイクで一緒に配信できます。</p>
+            <div class="row" style="justify-content:center"><input id="collabIn" maxlength="4" inputmode="numeric" placeholder="例：3482" autocomplete="off" style="width:140px"><button class="btn" id="collabBtn">コラボで参加</button></div>
           </div>
           <p id="inAppWarn" style="display:none;font-size:13px;color:#ffca28;background:#0006;padding:8px 12px;border-radius:10px">⚠️ LINEなどアプリの中のブラウザだとカメラが使えないことがあります。右上のメニューから「ブラウザで開く」（Safari / Chrome）を選んでね</p>
           <p id="httpsWarn" style="display:none;font-size:13px;color:#ffca28;background:#0006;padding:8px 12px;border-radius:10px">⚠️ このページはカメラが使えない開き方になっています。ファイルを直接開かず、Netlify か GitHub Pages の https:// で始まるURLから開いてね</p>
@@ -207,11 +226,12 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
     </div>
 
     <div class="share host-only" id="shareBox" style="display:none">
-      <span class="lbl">見る人にこのリンクを送ってね →</span>
+      <span class="lbl">見る人はサイトの「▶ 参加」で入れます（リンクでもOK）→</span>
       <span class="code" id="shareCode"></span>
       <input id="shareUrl" readonly>
       <button class="btn small" id="copyBtn">コピー</button>
       <button class="btn small purple" id="nativeShare" style="display:none">共有</button>
+      <span class="lbl">🤝 コラボコード：<b id="collabCodeView" style="font-size:18px;letter-spacing:2px"></b></span>
     </div>
 
     <div class="info">
@@ -229,6 +249,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <button class="ctrl" id="mirrorBtn">↔️ 反転</button>
         <button class="ctrl host-only" id="camRetry" style="display:none;border-color:#ffca28;color:#ffca28">📷 カメラをつける</button>
         <button class="ctrl host-only" id="shareBtn">🖥 画面共有</button>
+        <button class="ctrl host-only" id="endCollabBtn" style="display:none">🤝 コラボ終了</button>
         <button class="ctrl host-only" id="flipBtn">🔄 カメラ切替</button>
         <button class="ctrl" id="fsBtn">⛶ 全画面</button>
         <button class="ctrl end host-only" id="endBtn">⏹ 配信終了</button>
@@ -299,11 +320,13 @@ const rand=a=>a[Math.floor(Math.random()*a.length)];
 const ri=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const yen=n=>'¥'+Number(n).toLocaleString('ja-JP');
-const PREFIX='yurulive-v1-';
+const PREFIX='yl2'+(()=>{let h=5381;for(const c of location.host+location.pathname.replace(/index\.html$/,''))h=((h*33)^c.charCodeAt(0))>>>0;return h.toString(36)})()+'-';
+const MAXCH=6;
 const params=new URLSearchParams(location.search);
 const roomParam=(params.get('room')||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 
 let role=null,peer=null,hostConn=null,myId=null,ended=false,localStream=null;
+let isCollab=false,collabCode='',myCollabStream=null,channel=0,collabStream=null,collabName='',collabPeer=null;
 const conns=new Map();   // 配信者側：視聴者ごとの接続
 const chatLog=[];        // 途中参加した人に見せる直近のチャット
 
@@ -337,7 +360,8 @@ function renderMsg(o){
     m=el('div','msg'+(o.robo?' robo':'')+(o.real?' real':'')+(o.owner?' owner':'')+(self?' self':'')+(o.gift?' gift':'')+(o.typing?' typing':''));
     const body=el('div');
     if(o.owner)body.append(el('span','badge owner','配信者'));
-    if(o.real)body.append(el('span','badge real','視聴者'));
+    if(o.collab)body.append(el('span','badge collab','コラボ'));
+    else if(o.real)body.append(el('span','badge real','視聴者'));
     const nm=el('span','nm',o.name);nm.style.color=o.color||'#ddd';
     body.append(nm,el('span','tx',o.text));m.append(el('div','av',o.avatar||'🙂'),body);
   }
@@ -374,7 +398,7 @@ function spawnFloater(ch,small){
 let timerId;
 function startTimer(){clearInterval(timerId);timerId=setInterval(()=>{const s=Math.max(0,Math.floor((Date.now()-state.start)/1000));$('#timer').textContent=[s/3600,(s%3600)/60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':')},1000)}
 function showEnd(st){
-  ended=true;state.live=false;clearInterval(timerId);$('#liveBadge').classList.remove('on');
+  ended=true;state.live=false;clearInterval(timerId);stopMyCollab();$('#liveBadge').classList.remove('on');
   $('#endTitle').textContent=role==='host'?'🎉 配信おつかれさま！':'📺 配信が終了しました';
   $('#stTime').textContent=st.min+'分';$('#stPeak').textContent=Number(st.peak).toLocaleString()+'人';
   $('#stSc').textContent=yen(st.sc);$('#stLike').textContent=Number(st.likes).toLocaleString();
@@ -411,11 +435,15 @@ function applyEvt(e){
     case 'speak':if(role==='viewer')speakLocal(e.text,false);break;
     case 'music':showMusic(e.title);break;
     case 'share':$('#shareTag').style.display=e.on?'block':'none';break;
+    case 'collab':showCollab(e.on,e.name);break;
+    case 'collab-ok':onCollabOk();break;
+    case 'collab-ng':sysLocal('🤝 コラボコードが違うか、もう誰かがコラボ中です。視聴者として参加しました');stopMyCollab();break;
+    case 'collab-end':sysLocal('🤝 コラボが終わりました。このまま視聴者として見られます');stopMyCollab();break;
     case 'end':showEnd(e.stats);break;
     case 'init':
       renderMeta(e.meta);messages.innerHTML='';(e.log||[]).forEach(applyEvt);
       state.start=Date.now()-e.elapsed;startTimer();state.live=true;$('#liveBadge').classList.add('on');
-      renderViewers(e.viewers);$('#likeCount').textContent=e.likes;renderChips(e.chips);showMusic(e.music||'');$('#shareTag').style.display=e.sharing?'block':'none';
+      renderViewers(e.viewers);$('#likeCount').textContent=e.likes;renderChips(e.chips);showMusic(e.music||'');$('#shareTag').style.display=e.sharing?'block':'none';showCollab(!!e.collab,e.collab||'');
       sysLocal('配信に参加しました！チャットやスパチャを送ってみてね');
       break;
   }
@@ -816,10 +844,15 @@ function onViewerData(conn,d){
   if(!d||typeof d!=='object'||!state.live)return;
   const v=conns.get(conn.peer);if(!v)return;
   const name=String(d.name||v.name||'視聴者').slice(0,12)||'視聴者';
-  const who={name,avatar:'😊',color:'#ffb74d',real:true,from:conn.peer};
+  const who={name,avatar:v.collab?'🤝':'😊',color:v.collab?'#1de9b6':'#ffb74d',real:true,collab:v.collab,from:conn.peer};
   switch(d.t){
     case 'hello':
-      v.name=name;emit({t:'msg',o:{system:true,text:`👋 ${name}さんが入室しました`}});
+      v.name=name;
+      if(d.collab){
+        if(String(d.collab)===collabCode&&!collabPeer&&![...conns.values()].some(x=>x.collab)){v.collab=true;conn.send({t:'collab-ok'});emit({t:'msg',o:{system:true,text:`🤝 ${name}さんがコラボに参加します…`}});break}
+        conn.send({t:'collab-ng'});
+      }
+      emit({t:'msg',o:{system:true,text:`👋 ${name}さんが入室しました`}});
       botsSay(['いらっしゃい！',`${name}さんこんにちは！`,'ようこそ〜','👋'],2,800);
       break;
     case 'chat':if(d.text)userChat(who,String(d.text).slice(0,120));break;
@@ -834,6 +867,7 @@ function onViewerData(conn,d){
 const genCode=()=>Array.from({length:6},()=>'abcdefghjkmnpqrstuvwxyz23456789'[ri(0,30)]).join('');
 async function startHost(useCam){
   role='host';document.body.classList.add('role-host');
+  stopLobby();
   $('#startOverlay').style.display='none';
   $('#title').contentEditable='true';$('#streamerName').contentEditable='true';
   try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
@@ -852,34 +886,45 @@ async function startHost(useCam){
   botsSay(['わこつ！','きたー！','待ってた！','こんばんは〜','初見です！','一番乗り！'],3,1200);
   setTimeout(()=>emit({t:'msg',o:{...ROBO,text:'ものしりロボだよ！「ロボ、〇〇って何？」「ロボ、これ何？」「ロボ、3たす5は？」みたいに聞いてね🤖'}}),4500);
 }
-function openRoom(){
+function openRoom(n=1){
   if(!window.Peer){sysLocal('⚠️ 通信の準備に失敗しました。ネットにつながっているか確認して、ページを再読み込みしてね');return}
-  const code=genCode();
+  const code=n<=MAXCH?'ch'+n:genCode();
   const p=new Peer(PREFIX+code,{debug:1});peer=p;
-  p.on('open',()=>showShare(code));
+  p.on('open',()=>{channel=n<=MAXCH?n:0;collabCode=(channel||9)+String(ri(0,999)).padStart(3,'0');showShare(code)});
   p.on('error',e=>{
-    if(e.type==='unavailable-id'){p.destroy();openRoom()}
+    if(e.type==='unavailable-id'){p.destroy();openRoom(n+1)}
     else if(e.type==='peer-unavailable'){}
     else if(cool('peerErr',10000))sysLocal('⚠️ 通信エラー（'+e.type+'）。続く場合はページを再読み込みしてね');
   });
   p.on('disconnected',()=>{if(state.live&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(_){}},1500)});
   p.on('connection',conn=>{
+    if(conn.metadata&&conn.metadata.probe){
+      conn.on('open',()=>{try{conn.send({t:'info',meta:state.meta,viewers:viewerTotal(),collab:collabStream?collabName:'',live:state.live})}catch(e){}setTimeout(()=>{try{conn.close()}catch(e){}},3000)});
+      return;
+    }
     conn.on('open',()=>{
-      conns.set(conn.peer,{conn,name:'視聴者',call:null});
-      conn.send({t:'init',meta:state.meta,log:chatLog,elapsed:Date.now()-state.start,viewers:viewerTotal(),likes:state.likes,chips:[],music:nowTitle,sharing});
-      const call=p.call(conn.peer,localStream);
-      conns.get(conn.peer).call=call;
+      conns.set(conn.peer,{conn,name:'視聴者',call:null,call2:null,collab:false});
+      conn.send({t:'init',meta:state.meta,log:chatLog,elapsed:Date.now()-state.start,viewers:viewerTotal(),likes:state.likes,chips:[],music:nowTitle,sharing,collab:collabStream?collabName:''});
+      const v=conns.get(conn.peer);
+      v.call=p.call(conn.peer,localStream);
+      if(collabStream)v.call2=p.call(conn.peer,collabStream,{metadata:{kind:'collab'}});
     });
     conn.on('data',d=>onViewerData(conn,d));
-    conn.on('close',()=>{const v=conns.get(conn.peer);conns.delete(conn.peer);if(v&&state.live)emit({t:'msg',o:{system:true,text:`👋 ${v.name}さんが退室しました`}})});
+    conn.on('close',()=>{const v=conns.get(conn.peer);conns.delete(conn.peer);if(v&&v.collab)endCollab();if(v&&state.live)emit({t:'msg',o:{system:true,text:`👋 ${v.name}さんが退室しました`}})});
     conn.on('error',()=>{});
+  });
+  p.on('call',call=>{
+    const v=conns.get(call.peer);
+    if(!v||!v.collab||!call.metadata||call.metadata.kind!=='collab'){try{call.close()}catch(e){}return}
+    v.inCall=call;call.answer();
+    call.on('stream',s=>{if(collabPeer!==call.peer)setCollab(s,v.name,call.peer)});
   });
 }
 function showShare(code){
   const url=`${location.origin}${location.pathname}?room=${code}&openExternalBrowser=1`;
-  $('#shareBox').style.display='flex';$('#shareCode').textContent=code;$('#shareUrl').value=url;
+  $('#shareBox').style.display='flex';$('#shareCode').textContent=code;$('#collabCodeView').textContent=collabCode;$('#shareUrl').value=url;
   if(navigator.share){const b=$('#nativeShare');b.style.display='inline-block';b.onclick=()=>navigator.share({title:'ゆるLIVE',text:`${state.meta.name}の配信を見てね！`,url}).catch(()=>{})}
-  sysLocal(`📡 ルームができました。コード「${code}」かリンクを見る人に送ってね`);
+  sysLocal(`📡 配信をはじめました！見る人はサイトの「▶ 参加」で入れます。コラボしたい人には「${collabCode}」を教えてね`);
 }
 $('#copyBtn').onclick=async()=>{const u=$('#shareUrl');try{await navigator.clipboard.writeText(u.value)}catch(e){u.select();document.execCommand('copy')}$('#copyBtn').textContent='コピーした！';setTimeout(()=>$('#copyBtn').textContent='コピー',1500)};
 let metaT;
@@ -1035,10 +1080,92 @@ $('#fsBtn').onclick=()=>{
   else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();
 };
 
+/* ---------- コラボ ---------- */
+function showCollab(on,name){
+  player.classList.toggle('duo',!!on);
+  $('#label1').textContent='🎙 '+$('#streamerName').textContent;
+  $('#label2').textContent='🤝 '+(name||'');
+}
+function setCollab(s,name,pid){
+  collabStream=s;collabName=name;collabPeer=pid;
+  const v2=$('#video2');v2.srcObject=s;v2.muted=false;v2.play().catch(()=>{});
+  for(const[id,v]of conns){if(v.collab)continue;try{v.call2=peer.call(id,s,{metadata:{kind:'collab'}})}catch(e){}}
+  emit({t:'collab',on:true,name});
+  $('#endCollabBtn').style.display='inline-block';
+  botsSay(['コラボきた！！','神コラボ',`${name}さんだ！`,'豪華〜','🤝🤝'],ri(2,4),600);
+}
+function endCollab(){
+  if(!collabPeer)return;
+  const v=conns.get(collabPeer);
+  if(v){if(v.conn.open)try{v.conn.send({t:'collab-end'})}catch(e){}try{v.inCall&&v.inCall.close()}catch(e){}v.collab=false}
+  for(const x of conns.values()){if(x.call2){try{x.call2.close()}catch(e){}x.call2=null}}
+  collabStream=null;collabName='';collabPeer=null;
+  $('#video2').srcObject=null;
+  $('#endCollabBtn').style.display='none';
+  emit({t:'collab',on:false});
+  if(state.live)botsSay(['コラボおつかれ〜','楽しかった！','またコラボして！'],ri(1,2),500);
+}
+async function startCollab(){
+  const code=$('#collabIn').value.replace(/\D/g,'');
+  if(code.length!==4||code[0]<'1'||code[0]>String(MAXCH)){$('#collabIn').focus();return}
+  const name=$('#homeName').value.trim();
+  isCollab=true;collabCode=code;
+  try{myCollabStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){try{myCollabStream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e2){myCollabStream=null}}
+  if(!myCollabStream){isCollab=false;startViewer('ch'+code[0],name);sysLocal('🤝 カメラもマイクも使えなかったので、視聴者として参加しました');return}
+  if(!myCollabStream.getVideoTracks().length)myCollabStream.addTrack(noCamTrack());
+  startViewer('ch'+code[0],name);
+  sysLocal('🤝 コラボの準備中…');
+}
+function onCollabOk(){
+  if(!myCollabStream||!peer||!hostConn)return;
+  peer.call(hostConn.peer,myCollabStream,{metadata:{kind:'collab'}});
+  const v2=$('#video2');v2.srcObject=myCollabStream;v2.muted=true;v2.play().catch(()=>{});
+  player.classList.add('mirror2');
+  sysLocal('🤝 コラボ中！あなたのカメラと声がみんなに届いています（ヘッドホンがおすすめ）');
+}
+function stopMyCollab(){
+  if(myCollabStream){myCollabStream.getTracks().forEach(t=>t.stop());myCollabStream=null}
+  isCollab=false;player.classList.remove('mirror2');
+}
+
+/* ---------- ロビー（いま配信中） ---------- */
+let lobbyPeer=null,lobbyTimer=null;const lobbyInfo={};
+function startLobby(){
+  if(!window.Peer){const b=$('#lobby');b.innerHTML='';b.appendChild(el('div','lobbyEmpty','通信の準備に失敗しました。ページを再読み込みしてね'));return}
+  lobbyPeer=new Peer({debug:0});
+  lobbyPeer.on('open',()=>{probeAll();lobbyTimer=setInterval(probeAll,8000)});
+  lobbyPeer.on('error',()=>{});
+}
+function probeAll(){
+  if(!lobbyPeer||lobbyPeer.destroyed)return;
+  for(let n=1;n<=MAXCH;n++){
+    let c,done=false;
+    const fin=info=>{if(done)return;done=true;if(info)lobbyInfo[n]=info;else delete lobbyInfo[n];try{c&&c.close()}catch(e){}renderLobby()};
+    try{c=lobbyPeer.connect(PREFIX+'ch'+n,{metadata:{probe:true}})}catch(e){fin(null);continue}
+    c.on('data',d=>{fin(d&&d.t==='info'&&d.live?d:null)});
+    c.on('error',()=>fin(null));
+    setTimeout(()=>fin(null),6000);
+  }
+}
+function renderLobby(){
+  const box=$('#lobby');if(!box||!lobbyPeer)return;box.innerHTML='';
+  const ks=Object.keys(lobbyInfo).sort();
+  if(!ks.length){box.appendChild(el('div','lobbyEmpty','いま配信している人はいません。だれかが配信をはじめると、ここに「▶ 参加」ボタンが出ます'));return}
+  for(const n of ks){
+    const i=lobbyInfo[n],it=el('div','lobbyItem'),li=el('div','li');
+    li.append(el('b','',`🔴 ${i.meta.name}${i.collab?' × '+i.collab:''}`),el('span','',`${i.meta.title}・👀${i.viewers}人`));
+    const b=el('button','btn small purple','▶ 参加');b.onclick=()=>startViewer('ch'+n,$('#homeName').value.trim());
+    it.append(li,b);box.appendChild(it);
+  }
+}
+function stopLobby(){clearInterval(lobbyTimer);lobbyTimer=null;if(lobbyPeer){try{lobbyPeer.destroy()}catch(e){}lobbyPeer=null}}
+
 /* ---------- 視聴（見る人） ---------- */
 const myName=()=>($('#nameIn').value.trim()||'視聴者').slice(0,12);
 function startViewer(code,name){
   role='viewer';document.body.classList.add('role-viewer');
+  stopLobby();
   $('#startOverlay').style.display='none';
   if(name)$('#nameIn').value=name.slice(0,12);
   try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
@@ -1051,13 +1178,15 @@ function startViewer(code,name){
   peer.on('open',id=>{
     myId=id;
     hostConn=peer.connect(PREFIX+code,{reliable:true});
-    hostConn.on('open',()=>{clearTimeout(timeout);hostConn.send({t:'hello',name:myName()});waitMsg('映像を受け取っています…')});
+    hostConn.on('open',()=>{clearTimeout(timeout);hostConn.send({t:'hello',name:myName(),collab:isCollab?collabCode:''});waitMsg('映像を受け取っています…')});
     hostConn.on('data',d=>applyEvt(d));
-    hostConn.on('close',()=>{if(!ended){sysLocal('⚠️ 配信との接続が切れました');waitMsg('接続が切れました',true);$('#liveBadge').classList.remove('on')}});
+    hostConn.on('close',()=>{if(!ended){sysLocal('⚠️ 配信との接続が切れました');waitMsg('接続が切れました',true);$('#liveBadge').classList.remove('on');stopMyCollab()}});
   });
   peer.on('call',call=>{
     call.answer();
+    const kind=call.metadata&&call.metadata.kind;
     call.on('stream',s=>{
+      if(kind==='collab'){if(isCollab)return;const v2=$('#video2');v2.srcObject=s;v2.muted=false;v2.play().catch(()=>{});return}
       video.srcObject=s;video.muted=false;$('#waitBg').style.display='none';
       video.play().catch(()=>{video.muted=true;video.play().catch(()=>{});$('#unmuteBtn').style.display='block'});
     });
@@ -1099,7 +1228,8 @@ function setMirror(on){state.mirror=on;player.classList.toggle('mirror',on);$('#
 
 $('#startCam').onclick=()=>startHost(true);
 $('#startNoCam').onclick=()=>startHost(false);
-$('#watchBtn').onclick=()=>{const c=$('#codeIn').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(c.length<6){$('#codeIn').focus();return}startViewer(c,$('#homeName').value.trim())};
+$('#collabBtn').onclick=startCollab;
+$('#endCollabBtn').onclick=()=>{if(state.live)endCollab()};
 $('#joinBtn').onclick=()=>startViewer(roomParam,$('#joinName').value.trim());
 $('#sendBtn').onclick=sendChat;
 $('#chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)sendChat()});
@@ -1123,6 +1253,7 @@ buildSc();buildGifts();updateCoins();
 if(IN_APP)$('#inAppWarn').style.display='block';
 if(!mediaOK())$('#httpsWarn').style.display='block';
 if(roomParam){$('#homeView').style.display='none';$('#joinView').style.display='flex';$('#joinCode').textContent=roomParam}
+else startLobby();
 })();
 </script>
 </body>
