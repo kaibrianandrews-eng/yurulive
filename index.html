@@ -155,7 +155,8 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
 .music .ctrl.on{border-color:#1de9b6;background:#1de9b622}
 .music input[type=range]{width:120px;accent-color:var(--accent)}
 .mnote{font-size:11px;color:var(--sub)}
-.music select,.music input[type=password]{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 12px;font-size:13px;font-family:inherit;outline:none}
+.music textarea{width:100%;resize:vertical;border-radius:12px!important}
+.music select,.music input[type=password],.music textarea{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:7px 12px;font-size:13px;font-family:inherit;outline:none}
 @media (max-width:900px){
   main{grid-template-columns:1fr;height:auto}
   aside.chat{height:70vh}
@@ -272,6 +273,8 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <button class="ctrl" id="aiStart">▶ AIを起動</button>
       </div>
       <div class="mnote" id="aiNote"></div>
+      <textarea id="aiProfile" rows="2" maxlength="300" placeholder="AIに教えておきたいこと（例：好きな食べ物はラーメン・猫を飼っている・毎週土曜に配信）"></textarea>
+      <div class="row"><span class="mnote" style="flex:1">ボットたちは一人ひとり性格がちがいます。話したことや常連さんは、次の配信でも覚えています。</span><button class="ctrl" id="memReset">🧹 記憶をリセット</button></div>
     </div>
 
     <div class="music host-only" id="musicBox">
@@ -354,6 +357,32 @@ const AVS=['🐱','🐶','🐰','🐻','🐼','🐸','🐧','🦊','🐹','🐨'
 const COLS=['#ff8a80','#ffd180','#a7ffeb','#80d8ff','#b388ff','#ff80ab','#ccff90','#ffe57f','#84ffff','#ea80fc'];
 const BOTS=BOT_NAMES.map((n,i)=>({name:n,avatar:AVS[i%AVS.length],color:COLS[i%COLS.length]}));
 const ROBO={name:'ものしりロボ',avatar:'🤖',color:'#b39dff',robo:true};
+const PERSONA={
+  'さくらもち':'甘いものが大好き。やさしい口調で「〜だね」',
+  'ねこまる':'猫が大好き。語尾に「にゃ」をつける',
+  'たこやき大好き':'大阪の人。関西弁でしゃべる',
+  'ゲーマー健太':'ゲーム好きの中学生。ゲームの言葉をよく使う',
+  'みかん':'元気いっぱいの小学生。「！」が多い',
+  '夜ふかしペンギン':'いつも眠そう。「ねむ…」が口ぐせ',
+  'ぽんず':'クールなツッコミ役。短く鋭くつっこむ',
+  'ひよこ組':'配信を見るのが初めて。よく質問する',
+  'まったり勢':'のんびり屋。「まったり〜」が口ぐせ',
+  '通りすがりの侍':'侍のしゃべり方。「〜でござる」',
+  'もちもち':'なんでも「かわいい」とほめる',
+  'ラーメン王':'いつも食べ物、とくにラーメンの話をする',
+  'しずく':'物知りで、ていねいな言葉づかい',
+  'Taro_JP':'海外に住む日本人。ときどき英語がまざる',
+  'うさぎ':'はずかしがり屋。とても短いコメント',
+  '星見':'星や宇宙が好きで、ロマンチック',
+  'コーヒー党':'落ち着いた大人。おだやかなコメント',
+  'おにぎり':'応援団長。「がんばれ！」が口ぐせ',
+  'きのこ派':'きのこ派。たけのこ派とライバルで、ときどき言い合う',
+  'たけのこ派':'たけのこ派。きのこ派とライバルで、ときどき言い合う',
+  'ゆず湯':'おばあちゃんっぽい話し方。「あらまあ」',
+  'パンダ親方':'親分肌。「よっ！」とかけ声をかける',
+  'そらまめ':'ダジャレが大好き',
+  'ねぎま':'ツッコミは鋭いけど、根はやさしい'
+};
 
 const state={live:false,start:0,viewers:0,target:ri(60,180),peak:0,coins:50000,likes:0,scTotal:0,tts:true,mirror:false,lastSpeech:Date.now(),cool:{},
   meta:{title:'【初配信】まったり雑談するよ〜！',name:'ゆるちゃん'}};
@@ -545,6 +574,7 @@ function reactTo(text,many){
 function onStreamerSpeech(text){
   state.lastSpeech=Date.now();
   pushRecent(recentSpeech,text,8);
+  if(aiReady&&++speechSinceMem>=8){speechSinceMem=0;aiMemorize()}
   if(isQuestion(text)){handleQuestion(text,null,true);return}
   if(aiReact('speech',text))return;
   if(!reactTo(text,true)&&Math.random()<.55){
@@ -880,7 +910,9 @@ function onViewerData(conn,d){
         conn.send({t:'collab-ng'});
       }
       emit({t:'msg',o:{system:true,text:`👋 ${name}さんが入室しました`}});
-      botsSay(['いらっしゃい！',`${name}さんこんにちは！`,'ようこそ〜','👋'],2,800);
+      {const regs=loadRegs(),cnt=regs[name]||0;regs[name]=cnt+1;saveRegs(regs);
+      if(cnt>0)botsSay([`${name}さん、また来てくれた！`,`${name}さんおかえり〜`,`常連の${name}さんだ！`,`${name}さん待ってた！`],2,800);
+      else botsSay(['いらっしゃい！',`${name}さんこんにちは！`,'ようこそ〜','👋'],2,800);}
       break;
     case 'chat':if(d.text)userChat(who,String(d.text).slice(0,120));break;
     case 'sc':{const a=Number(d.amount);if(TIERS.some(x=>x[0]===a))superChat(who,a,String(d.text||'').slice(0,80),true);break}
@@ -899,6 +931,7 @@ async function startHost(useCam){
   if(hn)state.meta.name=hn;if(ht)state.meta.title=ht;
   try{localStorage.setItem('yl_host',hn);localStorage.setItem('yl_title',ht)}catch(e){}
   renderMeta(state.meta);
+  loadMem();
   $('#startOverlay').style.display='none';
   $('#title').contentEditable='true';$('#streamerName').contentEditable='true';
   try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
@@ -1182,7 +1215,7 @@ function snapshot(){
 function aiContext(){
   const objs=currentObjects.filter(o=>o!=='人');
   const view=sharing?'いまは画面共有中':camOn?`カメラに映っているもの：${people?'人'+people+'人、':''}${objs.join('、')||'とくになし'}`:'カメラはオフ';
-  return `配信者の名前：${state.meta.name}\n配信タイトル：${state.meta.title}\nいまの時刻：${hhmm()}\n${view}\n${nowTitle?'流れている音楽：'+nowTitle+'\n':''}配信者が最近話したこと：\n${recentSpeech.slice(-4).map(s=>'・'+s).join('\n')||'・（まだ何も話していない）'}\n最近のチャット：\n${recentChat.slice(-6).map(c=>'・'+c).join('\n')||'・（なし）'}`;
+  return `${extraContext()}配信者の名前：${state.meta.name}\n配信タイトル：${state.meta.title}\nいまの時刻：${hhmm()}\n${view}\n${nowTitle?'流れている音楽：'+nowTitle+'\n':''}配信者が最近話したこと：\n${recentSpeech.slice(-4).map(s=>'・'+s).join('\n')||'・（まだ何も話していない）'}\n最近のチャット：\n${recentChat.slice(-6).map(c=>'・'+c).join('\n')||'・（なし）'}`;
 }
 function cleanAI(s,max){
   s=String(s).split('\n').map(x=>x.trim()).filter(Boolean)[0]||'';
@@ -1191,7 +1224,7 @@ function cleanAI(s,max){
 }
 async function aiAnswer(text,asker){
   const img=aiEngine==='claude'?snapshot():null;
-  const p=`あなたはライブ配信のお手伝いAI「ものしりロボ」です。\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です）\n':''}\n${asker?asker+'さん':'配信者'}からの質問：「${text}」\n\nルール：やさしい日本語で、2文以内・80文字以内で答えてください。わからないことは正直に「わからない」と言ってください。こわい話・大人向けの話・人を傷つける話はしません。答えの文だけを書いてください。`;
+  const p=`あなたはライブ配信のお手伝いAI「ものしりロボ」です。\n【ロボの性格】元気で物知り、ちょっぴりドジ。一人称は「ぼく」、語尾は「〜だよ」「〜だね」。\n【このサイトの使い方（聞かれたら答える）】スパチャは右下の「¥」ボタン（お金はかからないおもちゃ）／ギフトは画面下のボタン／いいねは❤️ボタン／見る人はトップ画面の「▶ 参加」で入れる／コラボはトップ画面で4ケタのコラボコードを入れる／⛶ボタンで全画面\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です）\n':''}\n${asker?asker+'さん':'配信者'}からの質問：「${text}」\n\nルール：やさしい日本語で、2文以内・80文字以内で答えてください。わからないことは正直に「わからない」と言ってください。こわい話・大人向けの話・人を傷つける話はしません。答えの文だけを書いてください。`;
   const r=await aiRun(p,{img,max:160,temp:0.6});
   return r?cleanAI(r,110):null;
 }
@@ -1200,7 +1233,7 @@ async function aiViewers(task,n,opt={}){
   const bots=pickBots(5);
   let img=null;
   if(aiEngine==='claude'&&opt.img){img=snapshot();if(img)lastSnapAt=Date.now()}
-  const p=`あなたはライブ配信を見ている視聴者たちになりきって、チャットを書きます。\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です。見えたものにも反応してください）\n':''}\n${task}\n\n書き方：${n}行だけ書く。1行に1人、「名前：コメント」の形。名前は次から選ぶ：${bots.map(b=>b.name).join('、')}\nコメントは25文字以内の、くだけた楽しい日本語。絵文字や「w」を使ってもいい。いやなこと・大人向けのことは書かない。説明は書かずにチャットだけ書いてください。`;
+  const p=`あなたはライブ配信を見ている視聴者たちになりきって、チャットを書きます。\n${aiContext()}\n${img?'（いっしょに送った画像は、いまの配信画面です。見えたものにも反応してください）\n':''}\n${task}\n\n書き方：${n}行だけ書く。1行に1人、「名前：コメント」の形。名前は次から選ぶ（かっこの中はその人の性格。それぞれの性格と口ぐせを守って書くこと）：${bots.map(b=>b.name+'（'+(PERSONA[b.name]||'ふつうの視聴者')+'）').join('、')}\nコメントは25文字以内の、くだけた楽しい日本語。絵文字や「w」を使ってもいい。いやなこと・大人向けのことは書かない。説明は書かずにチャットだけ書いてください。`;
   const r=await aiRun(p,{img,max:200,temp:0.9,low:opt.low});
   if(!r||!state.live)return false;
   let k=0;
@@ -1224,6 +1257,30 @@ function aiReact(kind,text){
   aiViewers(task,kind==='idle'?2:3,{low:true,img:kind!=='chat'&&now-lastSnapAt>15000});
   return true;
 }
+let memory=[],memName='',speechSinceMem=0;
+function loadMem(){memName=state.meta.name;try{memory=JSON.parse(localStorage.getItem('yl_mem_'+memName)||'[]')}catch(e){memory=[]}}
+function saveMem(){try{localStorage.setItem('yl_mem_'+memName,JSON.stringify(memory.slice(-15)))}catch(e){}}
+function loadRegs(){try{return JSON.parse(localStorage.getItem('yl_regs')||'{}')||{}}catch(e){return{}}}
+function saveRegs(r){try{localStorage.setItem('yl_regs',JSON.stringify(r))}catch(e){}}
+function extraContext(){
+  const prof=$('#aiProfile').value.trim();
+  const regs=Object.entries(loadRegs()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,c])=>`${n}（${c}回目）`);
+  return (prof?`配信者のプロフィール：${prof}\n`:'')+(memory.length?`前の配信から覚えていること：\n${memory.slice(-8).map(m=>'・'+m).join('\n')}\n`:'')+(regs.length?`よく来てくれる視聴者：${regs.join('、')}\n`:'');
+}
+async function aiMemorize(){
+  const p=`次はライブ配信で配信者「${state.meta.name}」が話したことと、チャットです。\n話したこと：\n${recentSpeech.slice(-10).map(s=>'・'+s).join('\n')}\nチャット：\n${recentChat.slice(-6).map(c=>'・'+c).join('\n')||'・（なし）'}\n\n次の配信でも覚えておくとよい、配信者についての事実（好きなもの・予定・できごと など）を最大2つ、1行に1つ、20文字以内で書いてください。なければ「なし」とだけ書いてください。`;
+  const r=await aiRun(p,{max:80,temp:0.3,low:true});
+  if(!r)return;
+  for(let l of r.split('\n')){
+    l=l.replace(/^[-・*\d.\s]+/,'').replace(/\*\*/g,'').trim();
+    if(!l||l.length>30||(/なし/.test(l)&&l.length<6))continue;
+    if(!memory.includes(l))memory.push(l);
+  }
+  saveMem();
+}
+$('#aiProfile').addEventListener('input',e=>{try{localStorage.setItem('yl_profile',e.target.value)}catch(_){}});
+$('#memReset').onclick=()=>{if(!confirm('AIの記憶（前の配信から覚えていること・常連さんのリスト）を消しますか？'))return;if(!memName)loadMem();memory=[];saveMem();saveRegs({});sysLocal('🧹 AIの記憶を消しました')};
+try{$('#aiProfile').value=localStorage.getItem('yl_profile')||''}catch(e){}
 $('#aiEngine').onchange=aiUi;
 $('#aiStart').onclick=()=>startAI();
 try{$('#aiEngine').value=localStorage.getItem('yl_ai')||'off';$('#aiKey').value=localStorage.getItem('yl_ckey')||''}catch(e){}
