@@ -621,8 +621,9 @@ async function handleQuestion(text,asker,speakIt){
   let ans;
   try{
     const quick=/(何時|なんじ|何日|なんにち|日付|何曜|じゃんけん|おみくじ|占い|運勢)/.test(text)||/\d+\s*(たす|足す|ひく|引く|かける|掛ける|わる|割る|[-+*/×÷])\s*\d+/.test(text.normalize('NFKC'));
-    ans=(aiReady&&!quick)?await aiAnswer(text,asker):null;
-    if(!ans)ans=await answer(text);
+    const triedAI=aiReady&&!quick;
+    ans=triedAI?await aiAnswer(text,asker):null;
+    if(!ans){ans=await answer(text);if(triedAI)ans+='（AIが混んでいたので、ふつうの答えだよ）'}
   }catch(e){ans='うまく考えられなかった…ごめんね🤖💦'}
   await sleep(ri(700,1500));emit({t:'rm',id});
   if(!state.live)return;
@@ -1208,14 +1209,14 @@ async function groqCall(prompt,max){
   if($('#aiState').textContent.startsWith('⏳'))aiSetState('✅ Groq（無料）で動いています');
   return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
 }
-let lastPollAt=0,pollFails=0;
+let lastPollAt=0,pollFails=0,lastAiErr='';
 async function pollCall(prompt,tries){
   tries=tries||1;
   let r,txt='';
   for(let a=0;a<tries;a++){
     if(a>0)await sleep(10000);
     lastPollAt=Date.now();
-    try{r=await fetch('https://text.pollinations.ai/openai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:'openai-fast',messages:[{role:'user',content:prompt}],seed:ri(1,999999),private:true,referrer:'yurulive'})})}
+    try{r=await fetch('https://text.pollinations.ai/openai',{method:'POST',signal:(window.AbortSignal&&AbortSignal.timeout?AbortSignal.timeout(25000):undefined),headers:{'content-type':'application/json'},body:JSON.stringify({model:'openai-fast',messages:[{role:'user',content:prompt}],seed:ri(1,999999),private:true,referrer:'yurulive'})})}
     catch(e){if(a<tries-1)continue;throw e}
     lastPollAt=Date.now();
     txt=await r.text();
@@ -1226,7 +1227,7 @@ async function pollCall(prompt,tries){
   let j=null;try{j=JSON.parse(txt)}catch(e){}
   const c=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
   if(!c)throw new Error('POLLERR empty');
-  if($('#aiState').textContent.startsWith('⏳'))aiSetState('✅ Pollinations（無料・キーなし）で動いています');
+  if(/^[⏳❌]/.test($('#aiState').textContent))aiSetState('✅ Pollinations（無料・キーなし）で動いています');
   return String(c).trim();
 }
 async function startAI(){
@@ -1245,7 +1246,7 @@ async function startAI(){
     catch(err){aiSetState('❌ '+err.message)}
   }else if(e==='pollinations'){
     try{localStorage.setItem('yl_gkey',$('#groqKey').value.trim())}catch(_){}
-    aiReady=true;aiSetState('✅ Pollinations（無料・キーなし）で動いています');
+    aiReady=true;aiSetState('AIに接続中…');
   }else if(e==='groq'){
     const k=$('#groqKey').value.trim();
     if(!k){aiSetState('Groq のAPIキーを入れてね');$('#groqKey').focus();aiLoading=false;if(state.live)sysLocal('🧠 AIモードには Groq のAPIキーが必要です。下の「🧠 AI」の欄にキーを入れて「▶ AIを起動」を押してね');return}
@@ -1263,7 +1264,11 @@ async function startAI(){
     }catch(err){console.warn(err);aiSetState('❌ 読み込めませんでした（'+String(err&&err.message||err).slice(0,60)+'）')}
   }
   aiLoading=false;
-  if(aiReady&&state.live)emit({t:'msg',o:{...ROBO,text:'🧠 AIが起動したよ！ここからはぼくも視聴者のみんなも、ちゃんと考えて返事するね'}});
+  if(aiReady&&state.live&&aiEngine==='pollinations'){
+    const g=await aiRun(`あなたはライブ配信のお手伝いAI「ものしりロボ」（一人称は「ぼく」、語尾は「〜だよ」）です。配信者「${state.meta.name}」の配信が始まりました。視聴者に向けた元気なあいさつを1文（40文字以内）で書いてください。あいさつの文だけを書いてください。`,{max:80});
+    if(g&&state.live){emit({t:'msg',o:{...ROBO,text:'🧠 '+cleanAI(g,60)}});aiSetState('✅ Pollinations（無料・キーなし）で動いています')}
+    else if(state.live){aiSetState('❌ AIにつながりませんでした（'+(lastAiErr||'原因不明')+'）');sysLocal('🧠 AIにつながりませんでした（'+(lastAiErr||'原因不明')+'）。少ししてからロボに質問すると、またAIを試します。スマホならWi-Fiにつなぐと直ることがあります');}
+  }else if(aiReady&&state.live)emit({t:'msg',o:{...ROBO,text:'🧠 AIが起動したよ！ここからはぼくも視聴者のみんなも、ちゃんと考えて返事するね'}});
 }
 function aiRun(prompt,opt={}){
   if(!aiReady||(aiEngine==='groq'&&Date.now()<aiCoolUntil))return Promise.resolve(null);
@@ -1280,9 +1285,10 @@ function aiRun(prompt,opt={}){
         try{const out=await pollCall(prompt,opt.low?1:3);pollFails=0;return out}
         catch(pe){
           console.warn(pe);pollFails++;
+          lastAiErr=pe.message==='POLLBUSY'?'AIが混んでいます':/abort|timeout/i.test((pe.name||'')+(pe.message||''))?'AIから返事が来ませんでした':(pe instanceof TypeError)?'AIのサイトにつながりませんでした':String(pe.message||pe).slice(0,40);
           if(pollFails>=3&&cool('pollwarn',300000))sysLocal('🧠 AIが混んでいて答えられないことが続いています。スマホの場合はWi-Fiにつなぐと直ることがあります（そのあいだは、ふつうの返事になります）');
           if($('#groqKey').value.trim()&&Date.now()>=aiCoolUntil){try{return await groqCall(prompt,opt.max||200)}catch(ge){console.warn(ge)}}
-          if(pe.message==='POLLBUSY')aiSetState('⏳ AIが混んでいるので少し休憩中（そのあいだは、ふつうの返事になります）');
+          aiSetState(pe.message==='POLLBUSY'?'⏳ AIが混んでいるので少し休憩中（そのあいだは、ふつうの返事になります）':'❌ AIエラー（'+lastAiErr+'）');
           return null;
         }
       }
