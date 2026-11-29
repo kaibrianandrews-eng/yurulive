@@ -195,6 +195,8 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
             <div class="card">
               <h3>📡 配信する人</h3>
               <p>カメラとマイクで配信をはじめて、出てきたリンクを見る人に送ってね。</p>
+              <input id="hostNameIn" maxlength="16" placeholder="表示する名前（例：ゆるちゃん）" autocomplete="off">
+              <input id="hostTitleIn" maxlength="60" placeholder="配信タイトル（なくてもOK）" autocomplete="off">
               <button class="btn" id="startCam">カメラ＋マイクで配信</button>
               <button class="btn ghost" id="startNoCam">マイクだけで配信</button>
             </div>
@@ -207,6 +209,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
           <div class="card" style="width:100%">
             <h3>🤝 コラボする</h3>
             <p>配信している人の画面に出ている4ケタの「コラボコード」を入れてね。カメラとマイクで一緒に配信できます。</p>
+            <input id="collabNameIn" maxlength="12" placeholder="コラボで表示する名前" autocomplete="off" style="max-width:280px;width:100%;align-self:center">
             <div class="row" style="justify-content:center"><input id="collabIn" maxlength="4" inputmode="numeric" placeholder="例：3482" autocomplete="off" style="width:140px"><button class="btn" id="collabBtn">コラボで参加</button></div>
           </div>
           <p id="inAppWarn" style="display:none;font-size:13px;color:#ffca28;background:#0006;padding:8px 12px;border-radius:10px">⚠️ LINEなどアプリの中のブラウザだとカメラが使えないことがあります。右上のメニューから「ブラウザで開く」（Safari / Chrome）を選んでね</p>
@@ -381,6 +384,7 @@ function renderMeta(m){
   if(document.activeElement!==$('#title'))$('#title').textContent=m.title;
   if(document.activeElement!==$('#streamerName'))$('#streamerName').textContent=m.name;
   document.title=`${m.name}の配信｜ゆるLIVE`;
+  $('#label1').textContent='🎙 '+m.name;
 }
 const alertQ=[];let alerting=false;
 function queueAlert(h,b,c){alertQ.push([h,b,c]);if(!alerting)nextAlert()}
@@ -868,6 +872,10 @@ const genCode=()=>Array.from({length:6},()=>'abcdefghjkmnpqrstuvwxyz23456789'[ri
 async function startHost(useCam){
   role='host';document.body.classList.add('role-host');
   stopLobby();
+  const hn=$('#hostNameIn').value.trim().slice(0,16),ht=$('#hostTitleIn').value.trim().slice(0,60);
+  if(hn)state.meta.name=hn;if(ht)state.meta.title=ht;
+  try{localStorage.setItem('yl_host',hn);localStorage.setItem('yl_title',ht)}catch(e){}
+  renderMeta(state.meta);
   $('#startOverlay').style.display='none';
   $('#title').contentEditable='true';$('#streamerName').contentEditable='true';
   try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
@@ -1111,7 +1119,8 @@ function endCollab(){
 async function startCollab(){
   const code=$('#collabIn').value.replace(/\D/g,'');
   if(code.length!==4||code[0]<'1'||code[0]>String(MAXCH)){$('#collabIn').focus();return}
-  const name=$('#homeName').value.trim();
+  const name=($('#collabNameIn').value.trim()||$('#homeName').value.trim()).slice(0,12);
+  try{localStorage.setItem('yl_cname',name)}catch(e){}
   isCollab=true;collabCode=code;
   try{myCollabStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}})}
   catch(e){try{myCollabStream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e2){myCollabStream=null}}
@@ -1170,7 +1179,7 @@ function startViewer(code,name){
   role='viewer';document.body.classList.add('role-viewer');
   stopLobby();
   $('#startOverlay').style.display='none';
-  if(name)$('#nameIn').value=name.slice(0,12);
+  if(name){$('#nameIn').value=name.slice(0,12);try{if(!isCollab)localStorage.setItem('yl_name',name)}catch(e){}}
   try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
   history.replaceState(null,'',`${location.pathname}?room=${code}`);
   $('#title').textContent='配信に接続中…';$('#streamerName').textContent='…';
@@ -1257,6 +1266,7 @@ if(IN_APP)$('#inAppWarn').style.display='block';
 if(!mediaOK())$('#httpsWarn').style.display='block';
 if(roomParam){$('#homeView').style.display='none';$('#joinView').style.display='flex';$('#joinCode').textContent=roomParam}
 else startLobby();
+try{const g=k=>localStorage.getItem(k)||'';$('#hostNameIn').value=g('yl_host');$('#hostTitleIn').value=g('yl_title');$('#collabNameIn').value=g('yl_cname');$('#homeName').value=g('yl_name');$('#joinName').value=g('yl_name')}catch(e){}
 })();
 </script>
 </body>
