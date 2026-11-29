@@ -38,6 +38,13 @@ main{display:grid;grid-template-columns:1fr 390px;gap:16px;padding:16px;height:c
 .lobbyItem .li span{font-size:11px;color:#bbb}
 .lobbyEmpty{font-size:12px;color:#9a93b5;padding:8px;line-height:1.6}
 .badge.collab{background:#1de9b6;color:#000}
+.modeSel{display:flex;gap:6px}
+.modeSel label{flex:1;background:#0006;border:1px solid #fff3;border-radius:999px;padding:9px 6px;font-size:14px;cursor:pointer;font-weight:700}
+.modeSel label:has(input:checked){background:#7c4dff66;border-color:#b39dff}
+.modeSel input{display:none}
+#aiSetup{display:flex;flex-direction:column;gap:6px}
+.tiny{font-size:11px!important;color:#bbb!important;line-height:1.6!important}
+.tiny a{color:#b39dff}
 .player:fullscreen{border-radius:0;aspect-ratio:auto;width:100%;height:100%}
 #waitBg{display:none;position:absolute;inset:0;z-index:4;background:radial-gradient(circle at 30% 30%,#3a1f5c,#0e0e13 70%);align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:15px;color:#cfc6ff;text-align:center;padding:20px}
 #waitBg .big{font-size:56px;animation:pulse 1.6s infinite}
@@ -199,6 +206,14 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
               <p>カメラとマイクで配信をはじめて、出てきたリンクを見る人に送ってね。</p>
               <input id="hostNameIn" maxlength="16" placeholder="表示する名前（例：ゆるちゃん）" autocomplete="off">
               <input id="hostTitleIn" maxlength="60" placeholder="配信タイトル（なくてもOK）" autocomplete="off">
+              <div class="modeSel">
+                <label><input type="radio" name="mode" value="ai">🧠 AIモード</label>
+                <label><input type="radio" name="mode" value="normal" checked>🙂 ふつうモード</label>
+              </div>
+              <div id="aiSetup" style="display:none">
+                <input id="groqKeyIn" type="password" placeholder="Groq APIキー（gsk_…）" autocomplete="off">
+                <p class="tiny">AIがちゃんと考えて答えます（無料・ダウンロードなし・スマホOK）。キーの作り方：<a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com</a> にメールで登録 →「Create API Key」→ 出てきた gsk_ で始まる文字をここに貼る。1日の上限をこえたら、自動でふつうの返事になります。</p>
+              </div>
               <button class="btn" id="startCam">カメラ＋マイクで配信</button>
               <button class="btn ghost" id="startNoCam">マイクだけで配信</button>
             </div>
@@ -266,10 +281,12 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
       <div class="row">
         <select id="aiEngine">
           <option value="off">かんたんモード（AIなし）</option>
-          <option value="local">無料AI（このパソコンで動く）</option>
+          <option value="groq">Groq（無料・ダウンロードなし）</option>
+          <option value="local">無料AI（パソコンにダウンロード）</option>
           <option value="claude">Claude API（APIキーが必要）</option>
         </select>
         <input id="aiKey" type="password" placeholder="Claude APIキー（sk-ant-…）" autocomplete="off" style="display:none;flex:1;min-width:200px">
+        <input id="groqKey" type="password" placeholder="Groq APIキー（gsk_…）" autocomplete="off" style="display:none;flex:1;min-width:200px">
         <button class="ctrl" id="aiStart">▶ AIを起動</button>
       </div>
       <div class="mnote" id="aiNote"></div>
@@ -574,7 +591,7 @@ function reactTo(text,many){
 function onStreamerSpeech(text){
   state.lastSpeech=Date.now();
   pushRecent(recentSpeech,text,8);
-  if(aiReady&&++speechSinceMem>=8){speechSinceMem=0;aiMemorize()}
+  if(aiReady&&++speechSinceMem>=(aiEngine==='groq'?15:8)){speechSinceMem=0;aiMemorize()}
   if(isQuestion(text)){handleQuestion(text,null,true);return}
   if(aiReact('speech',text))return;
   if(!reactTo(text,true)&&Math.random()<.55){
@@ -945,7 +962,14 @@ async function startHost(useCam){
   if(camOn)loadVision();else $('#aiStatus').textContent='👁 カメラOFF';
   openRoom();
   startRec();viewersLoop();chatterLoop();botScLoop();
-  if($('#aiEngine').value!=='off')startAI();
+  const mode=(document.querySelector('input[name=mode]:checked')||{}).value||'normal';
+  try{localStorage.setItem('yl_mode',mode)}catch(e){}
+  if(mode==='ai'){
+    const gk=$('#groqKeyIn').value.trim();
+    if(gk){$('#groqKey').value=gk;try{localStorage.setItem('yl_gkey',gk)}catch(e){}}
+    if($('#aiEngine').value==='off')$('#aiEngine').value='groq';
+    aiUi();startAI();
+  }else{$('#aiEngine').value='off';aiUi();aiEngine='off';aiReady=false;aiSetState('オフ（ふつうモード）')}
   const sv=setInterval(()=>{if(!state.live)clearInterval(sv);else simpleVision()},1000);
   emit({t:'msg',o:{system:true,text:'配信がはじまりました！'}});
   botsSay(['わこつ！','きたー！','待ってた！','こんばんは〜','初見です！','一番乗り！'],3,1200);
@@ -1155,16 +1179,29 @@ function pushRecent(arr,item,max){arr.push(item);while(arr.length>max)arr.shift(
 function aiSetState(t){$('#aiState').textContent=t}
 const AI_NOTES={
   off:'今までどおり、決まったセリフでにぎやかします。',
+  groq:'無料で登録して作ったAPIキーを入れるだけ。ダウンロードなしで、スマホでも動きます。無料枠には1日の上限があるので、ロボの答えを優先して、ボットの雑談は30秒に1回くらいにしています。',
   local:'初回だけ約1.9GBダウンロードします（2回目からはすぐ起動）。パソコンの Chrome / Edge が必要です。お金はかかりません。',
   claude:'APIキーはこのパソコンの中だけに保存され、見ている人には送られません。カメラや共有画面に映っているものも見て反応します。使った分だけ Anthropic への料金がかかります。'
 };
-function aiUi(){const e=$('#aiEngine').value;$('#aiKey').style.display=e==='claude'?'block':'none';$('#aiNote').textContent=AI_NOTES[e];$('#aiStart').textContent=e==='off'?'✓ 決定':'▶ AIを起動'}
+function aiUi(){const e=$('#aiEngine').value;$('#aiKey').style.display=e==='claude'?'block':'none';$('#groqKey').style.display=e==='groq'?'block':'none';$('#aiNote').textContent=AI_NOTES[e];$('#aiStart').textContent=e==='off'?'✓ 決定':'▶ AIを起動'}
 async function claudeCall(prompt,img,max){
   const content=img?[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:img}},{type:'text',text:prompt}]:prompt;
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':$('#aiKey').value.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:max||200,messages:[{role:'user',content}]})});
   const j=await r.json().catch(()=>null);
   if(!r.ok)throw new Error(r.status===401?'APIキーが正しくありません':r.status===429?'使いすぎか、残高が足りないかも':String((j&&j.error&&j.error.message)||('エラー '+r.status)).slice(0,60));
   return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('').trim();
+}
+let groqParamsOK=true,aiCoolUntil=0;
+async function groqCall(prompt,max){
+  const body={model:'openai/gpt-oss-120b',messages:[{role:'user',content:prompt}],max_tokens:(max||200)+400,temperature:0.8};
+  if(groqParamsOK){body.reasoning_effort='low';body.include_reasoning=false}
+  const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+$('#groqKey').value.trim()},body:JSON.stringify(body)});
+  if(r.status===400&&groqParamsOK){const t=await r.text();if(/reasoning|include/i.test(t)){groqParamsOK=false;return groqCall(prompt,max)}throw new Error(t.slice(0,60))}
+  if(r.status===429){const ra=+r.headers.get('retry-after')||60;aiCoolUntil=Date.now()+Math.min(ra,3600)*1000;throw new Error('RATE')}
+  const j=await r.json().catch(()=>null);
+  if(!r.ok)throw new Error(r.status===401?'APIキーが正しくありません':String((j&&j.error&&j.error.message)||('エラー '+r.status)).slice(0,60));
+  if($('#aiState').textContent.startsWith('⏳'))aiSetState('✅ Groq（無料）で動いています');
+  return String((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
 }
 async function startAI(){
   const e=$('#aiEngine').value;
@@ -1180,6 +1217,13 @@ async function startAI(){
     aiSetState('接続を確認中…');
     try{await claudeCall('「OK」とだけ返してください',null,10);aiReady=true;aiSetState('✅ Claude で動いています')}
     catch(err){aiSetState('❌ '+err.message)}
+  }else if(e==='groq'){
+    const k=$('#groqKey').value.trim();
+    if(!k){aiSetState('Groq のAPIキーを入れてね');$('#groqKey').focus();aiLoading=false;if(state.live)sysLocal('🧠 AIモードには Groq のAPIキーが必要です。下の「🧠 AI」の欄にキーを入れて「▶ AIを起動」を押してね');return}
+    try{localStorage.setItem('yl_gkey',k)}catch(_){}
+    aiSetState('接続を確認中…');
+    try{const ok=await groqCall('「OK」とだけ返してください',10);if(!ok)throw new Error('返事が空でした');aiReady=true;aiSetState('✅ Groq（無料）で動いています')}
+    catch(err){aiSetState(err.message==='RATE'?'⏳ 今日の無料枠を使い切ったみたい（ふつうモードで続けます）':'❌ '+err.message)}
   }else{
     if(!navigator.gpu){aiSetState('❌ このブラウザでは無料AIが動きません（パソコンの Chrome / Edge で開いてね）');aiLoading=false;return}
     aiSetState('AIを読み込み中… 0%');
@@ -1193,15 +1237,16 @@ async function startAI(){
   if(aiReady&&state.live)emit({t:'msg',o:{...ROBO,text:'🧠 AIが起動したよ！ここからはぼくも視聴者のみんなも、ちゃんと考えて返事するね'}});
 }
 function aiRun(prompt,opt={}){
-  if(!aiReady)return Promise.resolve(null);
+  if(!aiReady||Date.now()<aiCoolUntil)return Promise.resolve(null);
   if(opt.low&&aiPending>0)return Promise.resolve(null);
   aiPending++;
   const job=aiChain.then(async()=>{
     try{
       if(aiEngine==='claude')return await claudeCall(prompt,opt.img||null,opt.max||200);
+      if(aiEngine==='groq')return await groqCall(prompt,opt.max||200);
       const r=await webllmEngine.chat.completions.create({messages:[{role:'user',content:prompt}],max_tokens:opt.max||150,temperature:opt.temp==null?0.8:opt.temp});
       return String(r.choices[0].message.content||'').trim();
-    }catch(e){console.warn(e);if(aiEngine==='claude'&&/APIキー|残高/.test(e.message))aiSetState('❌ '+e.message);return null}
+    }catch(e){console.warn(e);if(e.message==='RATE')aiSetState('⏳ 無料枠の上限に達したので休憩中（そのあいだは、ふつうの返事になります）');else if(/APIキー|残高/.test(e.message))aiSetState('❌ '+e.message);return null}
     finally{aiPending--}
   });
   aiChain=job.catch(()=>{});
@@ -1249,8 +1294,9 @@ async function aiViewers(task,n,opt={}){
 }
 function aiCrowd(q,asker){aiViewers(`${asker?asker+'さん':'配信者'}がみんなに質問しました：「${q}」\nこの質問に、視聴者それぞれが自分の答えを返してください。`,4).then(ok=>{if(!ok)audienceAnswer(q)})}
 function aiReact(kind,text){
-  if(!aiReady)return false;
-  const now=Date.now(),gap=aiEngine==='claude'?5000:8000;
+  if(!aiReady||Date.now()<aiCoolUntil)return false;
+  if(kind==='idle'&&aiEngine==='groq')return false;
+  const now=Date.now(),gap=aiEngine==='claude'?5000:aiEngine==='groq'?30000:8000;
   if(now-lastReact<gap)return false;
   lastReact=now;
   const task=kind==='speech'?`配信者がいま「${text}」と言いました。これに視聴者が反応してください。`:kind==='chat'?`視聴者の「${text}」というチャットに、ほかの視聴者が反応してください。`:'いまの配信の様子について、視聴者として自由にコメントしてください。';
@@ -1461,7 +1507,11 @@ if(IN_APP)$('#inAppWarn').style.display='block';
 if(!mediaOK())$('#httpsWarn').style.display='block';
 if(roomParam){$('#homeView').style.display='none';$('#joinView').style.display='flex';$('#joinCode').textContent=roomParam}
 else startLobby();
-try{const g=k=>localStorage.getItem(k)||'';$('#hostNameIn').value=g('yl_host');$('#hostTitleIn').value=g('yl_title');$('#collabNameIn').value=g('yl_cname');$('#homeName').value=g('yl_name');$('#joinName').value=g('yl_name')}catch(e){}
+try{const g=k=>localStorage.getItem(k)||'';$('#hostNameIn').value=g('yl_host');$('#hostTitleIn').value=g('yl_title');$('#collabNameIn').value=g('yl_cname');$('#homeName').value=g('yl_name');$('#joinName').value=g('yl_name');
+  const md=g('yl_mode')||'normal',rb=document.querySelector('input[name=mode][value="'+md+'"]');if(rb)rb.checked=true;
+  $('#groqKeyIn').value=g('yl_gkey');$('#groqKey').value=g('yl_gkey');$('#aiSetup').style.display=md==='ai'?'flex':'none';
+}catch(e){}
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('#aiSetup').style.display=document.querySelector('input[name=mode]:checked').value==='ai'?'flex':'none'});
 })();
 </script>
 </body>
