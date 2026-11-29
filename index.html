@@ -23,6 +23,7 @@ main{display:grid;grid-template-columns:1fr 390px;gap:16px;padding:16px;height:c
 .player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;width:100%;flex:none;box-shadow:0 10px 40px #0008}
 .player video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
 .player.mirror video{transform:scaleX(-1)}
+.player:fullscreen{border-radius:0;aspect-ratio:auto;width:100%;height:100%}
 #waitBg{display:none;position:absolute;inset:0;z-index:4;background:radial-gradient(circle at 30% 30%,#3a1f5c,#0e0e13 70%);align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:15px;color:#cfc6ff;text-align:center;padding:20px}
 #waitBg .big{font-size:56px;animation:pulse 1.6s infinite}
 #unmuteBtn{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9}
@@ -163,7 +164,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
       <video id="video" autoplay playsinline muted></video>
       <div id="waitBg"><div class="big">📡</div><div id="waitText">配信につないでいます…</div><button class="btn small" id="retryBtn" style="display:none" onclick="location.reload()">もう一度つなぐ</button></div>
       <button class="btn" id="unmuteBtn">🔊 タップで音声ON</button>
-      <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div><div class="tag" id="musicTag" style="display:none"></div></div>
+      <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div><div class="tag" id="musicTag" style="display:none"></div><div class="tag" id="shareTag" style="display:none;background:#7c4dffcc">🖥 画面共有中</div></div>
       <div id="seeing"><div id="aiStatus" class="host-only">👁 AIの目 OFF</div><div id="objChips"></div></div>
       <div id="subtitle"></div>
       <div id="alertBox"><div class="ah"></div><div class="ab"></div></div>
@@ -227,7 +228,9 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <button class="ctrl on" id="ttsBtn">🔊 スパチャ読み上げ</button>
         <button class="ctrl" id="mirrorBtn">↔️ 反転</button>
         <button class="ctrl host-only" id="camRetry" style="display:none;border-color:#ffca28;color:#ffca28">📷 カメラをつける</button>
+        <button class="ctrl host-only" id="shareBtn">🖥 画面共有</button>
         <button class="ctrl host-only" id="flipBtn">🔄 カメラ切替</button>
+        <button class="ctrl" id="fsBtn">⛶ 全画面</button>
         <button class="ctrl end host-only" id="endBtn">⏹ 配信終了</button>
       </div>
     </div>
@@ -407,11 +410,12 @@ function applyEvt(e){
     case 'likes':$('#likeCount').textContent=e.n;break;
     case 'speak':if(role==='viewer')speakLocal(e.text,false);break;
     case 'music':showMusic(e.title);break;
+    case 'share':$('#shareTag').style.display=e.on?'block':'none';break;
     case 'end':showEnd(e.stats);break;
     case 'init':
       renderMeta(e.meta);messages.innerHTML='';(e.log||[]).forEach(applyEvt);
       state.start=Date.now()-e.elapsed;startTimer();state.live=true;$('#liveBadge').classList.add('on');
-      renderViewers(e.viewers);$('#likeCount').textContent=e.likes;renderChips(e.chips);showMusic(e.music||'');
+      renderViewers(e.viewers);$('#likeCount').textContent=e.likes;renderChips(e.chips);showMusic(e.music||'');$('#shareTag').style.display=e.sharing?'block':'none';
       sysLocal('配信に参加しました！チャットやスパチャを送ってみてね');
       break;
   }
@@ -644,14 +648,15 @@ async function getMedia(useCam){
   if(!camOn)s.addTrack(noCamTrack());
   return s;
 }
-function replaceVideoTrack(nt){
+function replaceVideoTrack(nt,keepOld){
   const old=localStream.getVideoTracks()[0];
-  if(old){localStream.removeTrack(old);old.stop()}
+  if(old){localStream.removeTrack(old);if(!keepOld)old.stop()}
   localStream.addTrack(nt);
   video.srcObject=localStream;video.play().catch(()=>{});
   for(const v of conns.values()){const pc=v.call&&v.call.peerConnection;if(!pc)continue;const snd=pc.getSenders().find(x=>x.track&&x.track.kind==='video')||pc.getSenders().find(x=>!x.track);if(snd)snd.replaceTrack(nt).catch(()=>{})}
 }
 async function retryCam(){
+  if(sharing){sysLocal('🖥 画面共有を止めてからカメラをつけてね');return}
   if(!mediaOK()){sysLocal('⚠️ https:// のURLから開かないとカメラは使えません');return}
   try{
     const nt=await getCamTrack();
@@ -662,6 +667,7 @@ async function retryCam(){
   }catch(e){camFail(e)}
 }
 async function flipCamera(){
+  if(sharing){sysLocal('🖥 画面共有中はカメラを切り替えられません');return}
   if(!camOn)return;
   const prev=facing;facing=facing==='user'?'environment':'user';
   try{const nt=await getCamTrack();replaceVideoTrack(nt);setMirror(facing==='user')}
@@ -860,7 +866,7 @@ function openRoom(){
   p.on('connection',conn=>{
     conn.on('open',()=>{
       conns.set(conn.peer,{conn,name:'視聴者',call:null});
-      conn.send({t:'init',meta:state.meta,log:chatLog,elapsed:Date.now()-state.start,viewers:viewerTotal(),likes:state.likes,chips:[],music:nowTitle});
+      conn.send({t:'init',meta:state.meta,log:chatLog,elapsed:Date.now()-state.start,viewers:viewerTotal(),likes:state.likes,chips:[],music:nowTitle,sharing});
       const call=p.call(conn.peer,localStream);
       conns.get(conn.peer).call=call;
     });
@@ -886,6 +892,7 @@ function endStream(){
   recOn=false;try{rec&&rec.abort()}catch(e){}
   try{speechSynthesis.cancel()}catch(e){}
   stopMusic(false);
+  if(screenStream)screenStream.getTracks().forEach(t=>t.stop());
   setTimeout(()=>{if(micTrackRef)micTrackRef.stop();if(localStream)localStream.getTracks().forEach(t=>t.stop());try{peer&&peer.destroy()}catch(e){}},1500);
 }
 
@@ -982,6 +989,51 @@ $('#musicFile').onchange=e=>{
 $('#musicPlay').onclick=()=>{if(!state.live)return;if(musicMode)stopMusic(false);else if(playlist.length)playFile(plIdx);else startBgm(bgmKey)};
 $('#musicNext').onclick=()=>{if(!state.live)return;if(musicMode==='file'||(!musicMode&&playlist.length))playFile(plIdx+1);else{const ks=Object.keys(BGM);startBgm(ks[(ks.indexOf(bgmKey)+1)%ks.length])}};
 $('#musicVol').oninput=e=>{if(musicGain)musicGain.gain.value=e.target.value/100};
+
+/* ---------- 画面共有 ---------- */
+let sharing=false,screenStream=null,camKeep=null,screenAudioSrc=null;
+async function startShare(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){sysLocal('🖥 この端末では画面共有ができません（スマホは非対応）。パソコンの Chrome / Edge / Safari で配信してね');return}
+  let ss;
+  try{ss=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30}},audio:true})}
+  catch(e){if(e.name!=='NotAllowedError'&&e.name!=='AbortError')sysLocal('🖥 画面共有を始められませんでした（'+e.name+'）');return}
+  if(!state.live){ss.getTracks().forEach(t=>t.stop());return}
+  const st=ss.getVideoTracks()[0];if(!st){ss.getTracks().forEach(t=>t.stop());return}
+  try{st.contentHint='detail'}catch(e){}
+  screenStream=ss;sharing=true;
+  camKeep=camOn?localStream.getVideoTracks()[0]:null;
+  replaceVideoTrack(st,!!camKeep);
+  st.onended=()=>stopShare();
+  const at=ss.getAudioTracks()[0];
+  if(at&&actx&&mixDest){try{screenAudioSrc=actx.createMediaStreamSource(new MediaStream([at]));screenAudioSrc.connect(mixDest)}catch(e){}}
+  setMirror(false);
+  $('#shareBtn').textContent='🛑 共有をやめる';$('#shareBtn').classList.add('on');
+  emit({t:'share',on:true});
+  sysLocal(at?'🖥 画面共有中です（パソコンの音も一緒に届いています）':'🖥 画面共有中です。やめるときは「🛑 共有をやめる」を押してね');
+  botsSay(['画面共有きた！','見える見える','何見せてくれるの？','👀👀','おお〜'],ri(2,3),800);
+}
+async function stopShare(){
+  if(!sharing)return;sharing=false;
+  if(screenAudioSrc){try{screenAudioSrc.disconnect()}catch(e){}screenAudioSrc=null}
+  let nt=null;
+  if(camKeep&&camKeep.readyState==='live')nt=camKeep;
+  else if(camOn){try{nt=await getCamTrack()}catch(e){}}
+  if(!nt){nt=noCamTrack();camOn=false}
+  if(state.live)replaceVideoTrack(nt,false);
+  if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null}
+  camKeep=null;
+  setMirror(camOn&&facing==='user');
+  $('#shareBtn').textContent='🖥 画面共有';$('#shareBtn').classList.remove('on');
+  emit({t:'share',on:false});
+  if(state.live)botsSay(['おかえり〜','カメラに戻った','共有ありがとう！'],ri(1,2),600);
+}
+$('#shareBtn').onclick=()=>{if(!state.live)return;if(sharing)stopShare();else startShare()};
+$('#fsBtn').onclick=()=>{
+  if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}
+  if(player.requestFullscreen)player.requestFullscreen().catch(()=>{});
+  else if(player.webkitRequestFullscreen)player.webkitRequestFullscreen();
+  else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();
+};
 
 /* ---------- 視聴（見る人） ---------- */
 const myName=()=>($('#nameIn').value.trim()||'視聴者').slice(0,12);
