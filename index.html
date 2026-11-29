@@ -211,7 +211,11 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
                 <label><input type="radio" name="mode" value="normal" checked>🙂 ふつうモード</label>
               </div>
               <div id="aiSetup" style="display:none">
-                <p class="tiny">AIがちゃんと考えて答えます。キーも登録もダウンロードも要りません（スマホOK）。無料のAIは30秒に1回まで使えるので、ロボの答えを優先します。</p>
+                <div class="modeSel" id="engSel">
+                  <label><input type="radio" name="aieng" value="pollinations" checked>☁️ ネットのAI</label>
+                  <label id="gemmaOpt"><input type="radio" name="aieng" value="local">💻 Gemma 2</label>
+                </div>
+                <p class="tiny" id="engNote"></p>
                 <input id="groqKeyIn" type="password" placeholder="（なくてもOK）予備の Groq APIキー" autocomplete="off">
               </div>
               <button class="btn" id="startCam">カメラ＋マイクで配信</button>
@@ -283,6 +287,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
           <option value="off">かんたんモード（AIなし）</option>
           <option value="pollinations">Pollinations（無料・キーなし）</option>
           <option value="groq">Groq（無料・キーが必要）</option>
+          <option value="local">Gemma 2（ダウンロード）</option>
           <option value="claude">Claude API（APIキーが必要）</option>
         </select>
         <input id="aiKey" type="password" placeholder="Claude APIキー（sk-ant-…）" autocomplete="off" style="display:none;flex:1;min-width:200px">
@@ -968,7 +973,10 @@ async function startHost(useCam){
   if(mode==='ai'){
     const gk=$('#groqKeyIn').value.trim();
     if(gk){$('#groqKey').value=gk;try{localStorage.setItem('yl_gkey',gk)}catch(e){}}
-    if(!['pollinations','groq','claude'].includes($('#aiEngine').value))$('#aiEngine').value='pollinations';
+    let eng=(document.querySelector('input[name=aieng]:checked')||{}).value||'pollinations';
+    if(eng==='local'&&IS_MOBILE)eng='pollinations';
+    try{localStorage.setItem('yl_aieng',eng)}catch(e){}
+    $('#aiEngine').value=eng;
     aiUi();startAI();
   }else{$('#aiEngine').value='off';aiUi();aiEngine='off';aiReady=false;aiSetState('オフ（ふつうモード）')}
   const sv=setInterval(()=>{if(!state.live)clearInterval(sv);else simpleVision()},1000);
@@ -1180,7 +1188,8 @@ function pushRecent(arr,item,max){arr.push(item);while(arr.length>max)arr.shift(
 function aiSetState(t){
   $('#aiState').textContent=t;
   const g=$('#aiTag');if(!g)return;
-  const m=t[0]==='✅'?'🧠 AI ON':t[0]==='⏳'?'🧠 AI 休憩中':t[0]==='❌'?'🧠 AI エラー':/^オフ/.test(t)?'':'🧠 AI 準備中';
+  const pct=(t.match(/(\d+)%/)||[])[1];
+  const m=t[0]==='✅'?'🧠 AI ON':t[0]==='⏳'?'🧠 AI 休憩中':t[0]==='❌'?'🧠 AI エラー':/^オフ/.test(t)?'':'🧠 AI 準備中'+(pct?' '+pct+'%':'');
   g.textContent=m;g.style.display=m?'block':'none';g.onclick=()=>sysLocal('🧠 '+t);
 }
 const AI_NOTES={
@@ -1257,6 +1266,7 @@ async function startAI(){
   }else{
     if(!navigator.gpu){aiSetState('❌ このブラウザでは無料AIが動きません（パソコンの Chrome / Edge で開いてね）');aiLoading=false;return}
     aiSetState('AIを読み込み中… 0%');
+    if(state.live)sysLocal('💻 Gemma 2 を読み込み中です（初回だけ約1.9GB）。読み込みが終わるまでは、ふつうの返事になります。進み具合は映像の左上に出ます');
     try{
       const webllm=await import('https://esm.run/@mlc-ai/web-llm@0.2');
       if(!webllmEngine)webllmEngine=await webllm.CreateMLCEngine('gemma-2-2b-jpn-it-q4f16_1-MLC',{initProgressCallback:p=>aiSetState('AIを読み込み中… '+Math.round((p.progress||0)*100)+'%（初回だけ時間がかかります）')});
@@ -1382,7 +1392,7 @@ $('#memReset').onclick=()=>{if(!confirm('AIの記憶（前の配信から覚え�
 try{$('#aiProfile').value=localStorage.getItem('yl_profile')||''}catch(e){}
 $('#aiEngine').onchange=aiUi;
 $('#aiStart').onclick=()=>startAI();
-try{const v=localStorage.getItem('yl_ai')||'off';$('#aiEngine').value=v==='local'?'pollinations':v;if(!$('#aiEngine').value)$('#aiEngine').value='off';$('#aiKey').value=localStorage.getItem('yl_ckey')||''}catch(e){}
+try{const v=localStorage.getItem('yl_ai')||'off';$('#aiEngine').value=v;if(!$('#aiEngine').value)$('#aiEngine').value='off';$('#aiKey').value=localStorage.getItem('yl_ckey')||''}catch(e){}
 aiUi();
 
 /* ---------- コラボ ---------- */
@@ -1563,8 +1573,19 @@ else startLobby();
 try{const g=k=>localStorage.getItem(k)||'';$('#hostNameIn').value=g('yl_host');$('#hostTitleIn').value=g('yl_title');$('#collabNameIn').value=g('yl_cname');$('#homeName').value=g('yl_name');$('#joinName').value=g('yl_name');
   const md=g('yl_mode')||'normal',rb=document.querySelector('input[name=mode][value="'+md+'"]');if(rb)rb.checked=true;
   $('#groqKeyIn').value=g('yl_gkey');$('#groqKey').value=g('yl_gkey');$('#aiSetup').style.display=md==='ai'?'flex':'none';
+  const ae=g('yl_aieng')||'pollinations',ar=document.querySelector('input[name=aieng][value="'+ae+'"]');if(ar)ar.checked=true;
 }catch(e){}
 document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('#aiSetup').style.display=document.querySelector('input[name=mode]:checked').value==='ai'?'flex':'none'});
+const IS_MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+function engUi(){
+  if(IS_MOBILE){const lo=document.querySelector('input[name=aieng][value=local]');if(lo&&lo.checked)document.querySelector('input[name=aieng][value=pollinations]').checked=true}
+  const v=(document.querySelector('input[name=aieng]:checked')||{}).value||'pollinations';
+  $('#engNote').textContent=v==='local'?'パソコンの中で Gemma 2（日本語版）を動かします。初回だけ約1.9GBダウンロードします（2回目からはすぐ起動）。ネットが混んでいても答えられます。パソコンの Chrome / Edge 向けです。':'ダウンロードなし・キーなし・スマホOK。無料なので、混んでいると答えられないことがあります。予備の Groq キーを入れると安定します。';
+  $('#groqKeyIn').style.display=v==='pollinations'?'block':'none';
+}
+if(IS_MOBILE)$('#gemmaOpt').style.display='none';
+document.querySelectorAll('input[name=aieng]').forEach(r=>r.onchange=engUi);
+engUi();
 })();
 </script>
 </body>
