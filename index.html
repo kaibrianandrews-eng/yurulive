@@ -339,7 +339,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <button class="ctrl bgm" data-bgm="pop">🎉 わくわくポップ</button>
         <button class="ctrl bgm" data-bgm="piano">🌙 ねむねむピアノ</button>
         <label class="ctrl" for="musicFile" style="cursor:pointer">📁 自分の曲をえらぶ</label>
-        <input type="file" id="musicFile" accept="audio/*" multiple hidden>
+        <input type="file" id="musicFile" accept=".mp3,.m4a,.wav,.ogg,.oga,.aac,.flac,.opus,.weba,.mp4" multiple hidden>
       </div>
       <div class="row">
         <button class="ctrl" id="musicPlay">▶ 再生</button>
@@ -1185,7 +1185,8 @@ function playFile(i){
 }
 document.querySelectorAll('.bgm').forEach(b=>b.onclick=()=>{if(state.live)startBgm(b.dataset.bgm)});
 $('#musicFile').onchange=e=>{
-  const fs=[...e.target.files].filter(f=>/^audio\//.test(f.type)||/\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(f.name));
+  const all=[...e.target.files];let fs=all.filter(f=>/^(audio|video)\//.test(f.type)||/\.(mp3|m4a|wav|ogg|oga|aac|flac|opus|weba|mp4)$/i.test(f.name));
+  if(!fs.length)fs=all;
   e.target.value='';if(!fs.length)return;
   playlist=fs;sysLocal(`🎵 ${fs.length}曲を読み込みました`);if(state.live)playFile(0);
 };
