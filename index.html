@@ -207,6 +207,10 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
               <input id="hostNameIn" maxlength="16" placeholder="表示する名前（例：ゆるちゃん）" autocomplete="off">
               <input id="hostTitleIn" maxlength="60" placeholder="配信タイトル（なくてもOK）" autocomplete="off">
               <div class="modeSel">
+                <label><input type="radio" name="bots" value="on" checked>🤖 ボット視聴者あり</label>
+                <label><input type="radio" name="bots" value="off">👤 ボットなし</label>
+              </div>
+              <div class="modeSel">
                 <label><input type="radio" name="mode" value="ai">🧠 AIモード</label>
                 <label><input type="radio" name="mode" value="normal" checked>🙂 ふつうモード</label>
               </div>
@@ -530,7 +534,7 @@ function speak(text){speakLocal(text,true);sendAll({t:'speak',text})}
 /* ======================================================
    配信者側の頭脳（ボット・ロボ・AIの目・音声認識）
    ====================================================== */
-function botSay(bot,text,delay=0){setTimeout(()=>{if(state.live)emit({t:'msg',o:{...bot,text}})},delay)}
+function botSay(bot,text,delay=0){if(state.noBots)return;setTimeout(()=>{if(state.live&&!state.noBots)emit({t:'msg',o:{...bot,text}})},delay)}
 function botsSay(lines,count=1,base=300){
   const used=new Set();
   for(let i=0;i<count;i++){
@@ -866,6 +870,7 @@ function colorName(){
 function viewersLoop(){
   const id=setInterval(()=>{
     if(!state.live){clearInterval(id);return}
+    if(state.noBots){state.peak=Math.max(state.peak,conns.size);emit({t:'viewers',n:conns.size});return}
     if(Math.random()<.05)state.target=Math.max(20,state.target+ri(-40,60));
     const diff=state.target-state.viewers;
     state.viewers=Math.max(1,state.viewers+Math.sign(diff)*Math.min(Math.abs(diff),ri(1,6))+ri(-1,1));
@@ -878,6 +883,7 @@ const IDLE=['かわいい配信だな〜','今日なにしてたの？','作業�
 const SILENT=['何か話して〜','静かだね','聞こえてる？','フリーズした？','マイクミュート？w','おーい'];
 const BOT_Q=['ロボ、今何時？','ロボ、12かける12は？','ロボ、おみくじ引いて！','ロボ、富士山って何？','ロボ、じゃんけんしよ！','ロボ、たこ焼きって何？','ロボ、今日何日？','ロボ、パンダって何？','ロボ、名前は？'];
 function chatterLoop(){
+  if(state.noBots)return;
   const tick=()=>{
     if(!state.live)return;
     const silence=Date.now()-state.lastSpeech,r=Math.random();
@@ -890,6 +896,7 @@ function chatterLoop(){
 }
 const SC_MSGS=['いつも楽しい配信ありがとう！','これでジュース買って！','応援してます！','初スパチャです！','声に癒やされた','明日もがんばれ〜','ナイス配信！',''];
 function botScLoop(){
+  if(state.noBots)return;
   const go=()=>{
     if(!state.live)return;
     if(Math.random()<.75)superChat({...rand(BOTS)},rand([200,200,500,500,1000,1000,2000,5000,10000]),rand(SC_MSGS),false);
@@ -964,7 +971,9 @@ async function startHost(useCam){
   video.srcObject=localStream;video.muted=true;video.play().catch(()=>{});
   setMirror(camOn);
   state.live=true;state.start=Date.now();$('#liveBadge').classList.add('on');startTimer();
-  state.viewers=ri(2,6);
+  state.noBots=(document.querySelector('input[name=bots]:checked')||{}).value==='off';
+  try{localStorage.setItem('yl_bots',state.noBots?'off':'on')}catch(e){}
+  state.viewers=state.noBots?0:ri(2,6);
   if(camOn)loadVision();else $('#aiStatus').textContent='👁 カメラOFF';
   openRoom();
   startRec();viewersLoop();chatterLoop();botScLoop();
@@ -1352,6 +1361,7 @@ async function aiViewers(task,n,opt={}){
 }
 function aiCrowd(q,asker){aiViewers(`${asker?asker+'さん':'配信者'}がみんなに質問しました：「${q}」\nこの質問に、視聴者それぞれが自分の答えを返してください。`,4).then(ok=>{if(!ok)audienceAnswer(q)})}
 function aiReact(kind,text){
+  if(state.noBots)return false;
   if(!aiReady||(aiEngine==='groq'&&Date.now()<aiCoolUntil))return false;
   if(kind==='idle'&&aiEngine==='groq')return false;
   const now=Date.now(),gap=aiEngine==='claude'?5000:aiEngine==='groq'?30000:aiEngine==='pollinations'?32000:8000;
@@ -1574,6 +1584,7 @@ try{const g=k=>localStorage.getItem(k)||'';$('#hostNameIn').value=g('yl_host');$
   const md=g('yl_mode')||'normal',rb=document.querySelector('input[name=mode][value="'+md+'"]');if(rb)rb.checked=true;
   $('#groqKeyIn').value=g('yl_gkey');$('#groqKey').value=g('yl_gkey');$('#aiSetup').style.display=md==='ai'?'flex':'none';
   const ae=g('yl_aieng')||'pollinations',ar=document.querySelector('input[name=aieng][value="'+ae+'"]');if(ar)ar.checked=true;
+  const bo=g('yl_bots')||'on',br=document.querySelector('input[name=bots][value="'+bo+'"]');if(br)br.checked=true;
 }catch(e){}
 document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('#aiSetup').style.display=document.querySelector('input[name=mode]:checked').value==='ai'?'flex':'none'});
 const IS_MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
