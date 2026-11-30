@@ -1809,12 +1809,14 @@ function vtStop(){
 }
 function vtSetSize(v){VT.size=Math.max(30,Math.min(250,Math.round(v)));$('#vtSize').value=VT.size;vtSavePos()}
 let vtCtxName='host';
+const VT_BOY_HAIR=[['short','ショート'],['spiky','ツンツン'],['bob','マッシュ']];
 function vtBuildOpts(){
   const box=$('#vtOpts');box.innerHTML='';
+  if(VT.cfg.gender==='boy'&&!VT_BOY_HAIR.some(h=>h[0]===VT.cfg.hairStyle)){VT.cfg.hairStyle='short';vtSaveCfg()}
   for(const[key,label,type,vals]of VT_OPTS){
     const row=el('div','vtRow'),wrap=el('div','vtSw');row.append(el('div','vtLbl',label));
     if(type==='color')vals.forEach(v=>{const b=el('button','vtC'+(VT.cfg[key]===v?' sel':''));b.style.background=v;b.title=v;b.onclick=()=>{VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
-    else if(type==='choice')vals.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg[key]===v?' on':''),n);b.onclick=()=>{if(key==='gender'&&VT.cfg.gender!==v)vtGenderPreset(v);VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
+    else if(type==='choice')(key==='hairStyle'&&VT.cfg.gender==='boy'?VT_BOY_HAIR:vals).forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg[key]===v?' on':''),n);b.onclick=()=>{if(key==='gender'&&VT.cfg.gender!==v)vtGenderPreset(v);VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
     else{
       VT_BGS.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg.bg===v?' on':''),n);b.onclick=()=>vtSetBg(v);wrap.appendChild(b)});
       const f=el('label','ctrl'+(VT.cfg.bg==='file'?' on':''),'🖼 ファイルから');f.style.cursor='pointer';
@@ -1825,7 +1827,7 @@ function vtBuildOpts(){
 }
 function vtGenderPreset(g){
   const c=VT.cfg;
-  if(g==='boy'){if(['long','twin','pony','bob'].includes(c.hairStyle))c.hairStyle='short';if(c.clothStyle==='sailor')c.clothStyle='shirt';if(c.acc==='ribbon')c.acc='none';if(c.eyeStyle==='kira')c.eyeStyle='round'}
+  if(g==='boy'){if(['long','twin','pony'].includes(c.hairStyle))c.hairStyle='short';if(c.clothStyle==='sailor')c.clothStyle='shirt';if(c.acc==='ribbon')c.acc='none';if(c.eyeStyle==='kira')c.eyeStyle='round'}
   else{if(['short','spiky'].includes(c.hairStyle))c.hairStyle='long';if(c.clothStyle==='shirt')c.clothStyle='hoodie'}
 }
 function vtOpenEditor(ctx){
