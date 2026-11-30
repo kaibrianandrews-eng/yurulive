@@ -341,6 +341,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <label class="ctrl" for="musicFile" style="cursor:pointer">📁 自分の曲をえらぶ</label>
         <input type="file" id="musicFile" accept=".mp3,.m4a,.wav,.ogg,.oga,.aac,.flac,.opus,.weba,.mp4" multiple hidden>
       </div>
+      <div class="hint" style="font-size:12px;opacity:.75;margin:2px 0 6px">💡 曲のファイルをこの画面にドラッグして落としても読み込めます</div>
       <div class="row">
         <button class="ctrl" id="musicPlay">▶ 再生</button>
         <button class="ctrl" id="musicNext">⏭ 次の曲</button>
@@ -1184,12 +1185,21 @@ function playFile(i){
   audioEl.play().then(()=>setNow(f.name.replace(/\.[^.]+$/,''))).catch(()=>{sysLocal('🎵 この曲は再生できませんでした：'+f.name);musicMode=null;setNow('')});
 }
 document.querySelectorAll('.bgm').forEach(b=>b.onclick=()=>{if(state.live)startBgm(b.dataset.bgm)});
-$('#musicFile').onchange=e=>{
-  const all=[...e.target.files];let fs=all.filter(f=>/^(audio|video)\//.test(f.type)||/\.(mp3|m4a|wav|ogg|oga|aac|flac|opus|weba|mp4)$/i.test(f.name));
-  if(!fs.length)fs=all;
-  e.target.value='';if(!fs.length)return;
+function loadMusicFiles(all,strict){
+  let fs=all.filter(f=>/^(audio|video)\//.test(f.type)||/\.(mp3|m4a|wav|ogg|oga|aac|flac|opus|weba|mp4)$/i.test(f.name));
+  if(!fs.length&&!strict)fs=all;
+  if(!fs.length)return false;
   playlist=fs;sysLocal(`🎵 ${fs.length}曲を読み込みました`);if(state.live)playFile(0);
-};
+  return true;
+}
+$('#musicFile').onchange=e=>{const all=[...e.target.files];e.target.value='';if(all.length)loadMusicFiles(all,false)};
+window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+window.addEventListener('drop',e=>{
+  if(!e.dataTransfer||!e.dataTransfer.files.length)return;
+  e.preventDefault();
+  if(VT.editorOpen&&[...e.dataTransfer.files].some(f=>/^image\//.test(f.type))){vtLoadBgFile([...e.dataTransfer.files].find(f=>/^image\//.test(f.type)));return}
+  if(!loadMusicFiles([...e.dataTransfer.files],true))sysLocal('🎵 曲のファイル（mp3 / m4a / wav など）を落としてね');
+});
 $('#musicPlay').onclick=()=>{if(!state.live)return;if(musicMode)stopMusic(false);else if(playlist.length)playFile(plIdx);else startBgm(bgmKey)};
 $('#musicNext').onclick=()=>{if(!state.live)return;if(musicMode==='file'||(!musicMode&&playlist.length))playFile(plIdx+1);else{const ks=Object.keys(BGM);startBgm(ks[(ks.indexOf(bgmKey)+1)%ks.length])}};
 $('#musicVol').oninput=e=>{if(musicGain)musicGain.gain.value=e.target.value/100};
