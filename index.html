@@ -1552,18 +1552,19 @@ function stopLobby(){clearInterval(lobbyTimer);lobbyTimer=null;if(lobbyPeer){try
 /* ---------- VTuber ---------- */
 const VT_BGS=[['room','おへや'],['sky','青空'],['night','夜空'],['sakura','さくら'],['stage','ステージ'],['green','グリーンバック']];
 const VT_OPTS=[
+  ['gender','性別','choice',[['girl','女の子'],['boy','男の子']]],
   ['skin','肌の色','color',['#ffe7da','#f9d3b4','#e8b48f','#c98e66','#8d5a3b']],
-  ['hairStyle','髪型','choice',[['short','ショート'],['bob','ボブ'],['long','ロング'],['twin','ツインテール'],['pony','ポニーテール']]],
+  ['hairStyle','髪型','choice',[['short','ショート'],['spiky','ツンツン'],['bob','ボブ'],['long','ロング'],['twin','ツインテール'],['pony','ポニーテール']]],
   ['hair','髪の色','color',['#2b2b33','#6b4226','#f3d36b','#ff8fb7','#7fd3ff','#b48cff','#f4f4f4','#ff5a4f','#5fd18b']],
   ['eyeStyle','目','choice',[['round','まる目'],['tsuri','つり目'],['tare','たれ目'],['kira','キラキラ']]],
   ['eye','目の色','color',['#4a3426','#3b6ea5','#2f9e6a','#d63a4a','#8e44ad','#e67e22','#36c6d9']],
   ['mouthStyle','口','choice',[['normal','ふつう'],['cat','ねこ口'],['fang','キバ']]],
   ['acc','アクセサリー','choice',[['none','なし'],['cat','ネコミミ'],['ribbon','リボン'],['glasses','メガネ'],['horn','ツノ']]],
   ['cloth','服の色','color',['#ff6fa3','#6fa8ff','#7ee0b0','#ffd36f','#b48cff','#3a3a4a','#ffffff','#ff8a4c']],
-  ['clothStyle','服','choice',[['hoodie','パーカー'],['sailor','セーラー服'],['tee','Tシャツ']]],
+  ['clothStyle','服','choice',[['hoodie','パーカー'],['sailor','セーラー服'],['shirt','シャツ＋ネクタイ'],['tee','Tシャツ']]],
   ['bg','背景','bg',null]
 ];
-const VT_DEFAULT={skin:'#ffe7da',hairStyle:'long',hair:'#ff8fb7',eyeStyle:'round',eye:'#3b6ea5',mouthStyle:'normal',acc:'cat',cloth:'#6fa8ff',clothStyle:'hoodie',bg:'room'};
+const VT_DEFAULT={gender:'girl',skin:'#ffe7da',hairStyle:'long',hair:'#ff8fb7',eyeStyle:'round',eye:'#3b6ea5',mouthStyle:'normal',acc:'cat',cloth:'#6fa8ff',clothStyle:'hoodie',bg:'room'};
 const VT={on:false,editorOpen:false,cfg:Object.assign({},VT_DEFAULT),camStream:null,camVideo:document.createElement('video'),landmarker:null,lmLoading:false,lastDet:0,seen:0,
   pose:{yaw:0,pitch:0,roll:0,x:0,y:0,mouth:0,blinkL:0,blinkR:0},target:{yaw:0,pitch:0,roll:0,x:0,y:0,mouth:0,blinkL:0,blinkR:0},nextBlink:0,blinkUntil:0,
   canvas:null,ctx:null,track:null,pctx:null,ax:640,ay:430,size:100,bgCache:null,bgDirty:true,bgFileCanvas:null,screenVideo:null,worker:null,an:null,anSrc:null,anBuf:null,actx:null};
@@ -1605,12 +1606,16 @@ function vtLoadBgFile(f){
 /* キャラの絵 */
 function vtStar(c,x,y,r){c.save();c.translate(x,y);c.fillStyle='#fff';c.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?r*0.35:r;c.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}c.closePath();c.fill();c.restore()}
 function vtBody(c,R,cfg){
-  c.fillStyle=shade(cfg.skin,-0.08);c.fillRect(-R*0.17,R*0.55,R*0.34,R*0.55);
+  const boy=cfg.gender==='boy',nw=boy?0.21:0.17;
+  c.fillStyle=shade(cfg.skin,-0.08);c.fillRect(-R*nw,R*0.55,R*nw*2,R*0.55);
+  c.save();if(boy)c.scale(1.13,1);
   const col=cfg.cloth;c.fillStyle=col;c.beginPath();
   c.moveTo(-R*0.3,R*0.98);c.lineTo(-R*0.9,R*1.22);c.quadraticCurveTo(-R*1.2,R*1.35,-R*1.25,R*2.5);c.lineTo(R*1.25,R*2.5);c.quadraticCurveTo(R*1.2,R*1.35,R*0.9,R*1.22);c.lineTo(R*0.3,R*0.98);c.quadraticCurveTo(0,R*1.12,-R*0.3,R*0.98);c.closePath();c.fill();
   if(cfg.clothStyle==='hoodie'){c.fillStyle=shade(col,-0.18);c.beginPath();c.ellipse(0,R*1.02,R*0.55,R*0.2,0,0,Math.PI);c.fill();c.strokeStyle='#fff';c.lineWidth=R*0.035;c.lineCap='round';[-1,1].forEach(sd=>{c.beginPath();c.moveTo(sd*R*0.16,R*1.12);c.lineTo(sd*R*0.2,R*1.6);c.stroke()})}
   else if(cfg.clothStyle==='sailor'){c.fillStyle='#fff';c.beginPath();c.moveTo(-R*0.85,R*1.2);c.lineTo(0,R*1.75);c.lineTo(R*0.85,R*1.2);c.lineTo(R*0.3,R*1.0);c.lineTo(0,R*1.35);c.lineTo(-R*0.3,R*1.0);c.closePath();c.fill();c.fillStyle='#e63950';c.beginPath();c.moveTo(-R*0.18,R*1.42);c.lineTo(R*0.18,R*1.42);c.lineTo(0,R*1.85);c.closePath();c.fill()}
+  else if(cfg.clothStyle==='shirt'){c.fillStyle='#fff';[-1,1].forEach(sd=>{c.beginPath();c.moveTo(0,R*1.08);c.lineTo(sd*R*0.36,R*0.96);c.lineTo(sd*R*0.3,R*1.3);c.closePath();c.fill()});c.fillStyle='#c0392b';c.beginPath();c.moveTo(-R*0.07,R*1.08);c.lineTo(R*0.07,R*1.08);c.lineTo(R*0.05,R*1.18);c.lineTo(R*0.11,R*1.75);c.lineTo(0,R*1.86);c.lineTo(-R*0.11,R*1.75);c.lineTo(-R*0.05,R*1.18);c.closePath();c.fill()}
   else{c.strokeStyle=shade(col,-0.25);c.lineWidth=R*0.04;c.beginPath();c.arc(0,R*0.95,R*0.3,0.15*Math.PI,0.85*Math.PI);c.stroke()}
+  c.restore();
 }
 function vtBackHair(c,R,cfg,t){
   c.fillStyle=cfg.hair;const st=cfg.hairStyle;
@@ -1623,18 +1628,18 @@ function vtBackHair(c,R,cfg,t){
 function vtFrontHair(c,R,cfg){
   c.fillStyle=cfg.hair;c.beginPath();c.moveTo(-R*1.05,R*0.15);
   c.bezierCurveTo(-R*1.15,-R*1.45,R*1.15,-R*1.45,R*1.05,R*0.15);
-  const pts=cfg.hairStyle==='short'?[[0.9,-0.15],[0.7,-0.42],[0.5,-0.25],[0.25,-0.5],[0,-0.3],[-0.25,-0.5],[-0.5,-0.25],[-0.7,-0.42],[-0.9,-0.15]]:[[0.95,0.1],[0.78,-0.4],[0.55,-0.18],[0.3,-0.48],[0.08,-0.22],[-0.15,-0.5],[-0.38,-0.2],[-0.62,-0.45],[-0.82,-0.1],[-0.95,0.1]];
+  const pts=cfg.hairStyle==='spiky'?[[0.95,0],[1.05,-0.55],[0.65,-0.4],[0.6,-0.95],[0.3,-0.5],[0,-1.05],[-0.3,-0.5],[-0.6,-0.95],[-0.65,-0.4],[-1.05,-0.55],[-0.95,0]]:cfg.hairStyle==='short'?[[0.9,-0.15],[0.7,-0.42],[0.5,-0.25],[0.25,-0.5],[0,-0.3],[-0.25,-0.5],[-0.5,-0.25],[-0.7,-0.42],[-0.9,-0.15]]:[[0.95,0.1],[0.78,-0.4],[0.55,-0.18],[0.3,-0.48],[0.08,-0.22],[-0.15,-0.5],[-0.38,-0.2],[-0.62,-0.45],[-0.82,-0.1],[-0.95,0.1]];
   pts.forEach(([a,b])=>c.lineTo(R*a,R*b));c.closePath();c.fill();
-  if(cfg.hairStyle!=='short'){[-1,1].forEach(sd=>{c.beginPath();c.moveTo(sd*R*0.98,-R*0.2);c.quadraticCurveTo(sd*R*1.08,R*0.4,sd*R*0.88,R*0.75);c.quadraticCurveTo(sd*R*0.85,R*0.3,sd*R*0.78,-R*0.1);c.closePath();c.fill()})}
+  if(cfg.hairStyle!=='short'&&cfg.hairStyle!=='spiky'){[-1,1].forEach(sd=>{c.beginPath();c.moveTo(sd*R*0.98,-R*0.2);c.quadraticCurveTo(sd*R*1.08,R*0.4,sd*R*0.88,R*0.75);c.quadraticCurveTo(sd*R*0.85,R*0.3,sd*R*0.78,-R*0.1);c.closePath();c.fill()})}
   c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=R*0.05;c.lineCap='round';c.beginPath();c.arc(0,-R*0.15,R*0.75,1.2*Math.PI,1.45*Math.PI);c.stroke();
 }
 function vtEyes(c,R,cfg,p,fx,fy){
   const st=cfg.eyeStyle;
   [-1,1].forEach(sd=>{
     const bl=sd<0?p.blinkL:p.blinkR,o=Math.max(0,Math.min(1,1-bl*1.2));
-    const w=R*0.2,h=R*0.27;
+    const boy=cfg.gender==='boy',w=R*(boy?0.19:0.2),h=R*(boy?0.23:0.27);
     c.save();c.translate(sd*R*0.4+fx,R*0.1+fy);c.rotate(sd*(st==='tsuri'?-0.2:st==='tare'?0.2:0));
-    c.strokeStyle=shade(cfg.hair==='#f4f4f4'?'#999999':cfg.hair,-0.35);c.lineWidth=R*0.035;c.lineCap='round';c.beginPath();c.moveTo(-w*0.8,-h*1.3);c.quadraticCurveTo(0,-h*1.6,w*0.8,-h*1.3);c.stroke();
+    c.strokeStyle=shade(cfg.hair==='#f4f4f4'?'#999999':cfg.hair,-0.35);c.lineWidth=R*(boy?0.06:0.035);c.lineCap='round';c.beginPath();c.moveTo(-w*0.9,-h*1.35);c.quadraticCurveTo(0,-h*(boy?1.5:1.6),w*0.9,-h*(boy?1.45:1.3));c.stroke();
     if(o<0.18){c.strokeStyle='#3b2a2a';c.lineWidth=R*0.045;c.beginPath();c.arc(0,-h*0.1,w*0.95,0.15*Math.PI,0.85*Math.PI);c.stroke()}
     else{
       c.save();c.scale(1,o);
@@ -1647,7 +1652,7 @@ function vtEyes(c,R,cfg,p,fx,fy){
       if(st==='kira')vtStar(c,lx+w*0.25,-h*0.35,w*0.24);
       c.restore();
       c.strokeStyle='#2b1d1d';c.lineWidth=R*0.055;c.lineCap='round';c.beginPath();c.ellipse(0,0,w*1.05,h*o*1.02,0,1.08*Math.PI,1.92*Math.PI);c.stroke();
-      c.beginPath();c.moveTo(sd*w*1.0,-h*o*0.35);c.lineTo(sd*w*1.3,-h*o*0.6);c.stroke();
+      if(!boy){c.beginPath();c.moveTo(sd*w*1.0,-h*o*0.35);c.lineTo(sd*w*1.3,-h*o*0.6);c.stroke()}
     }
     c.restore();
   });
@@ -1680,7 +1685,7 @@ function vtAvatar(c,x,y,s,cfg,p,t){
   if(cfg.acc==='horn')vtHorns(c,R);
   c.fillStyle=cfg.skin;c.beginPath();c.ellipse(0,0,R,R,0,0,Math.PI*2);c.fill();
   const fx=p.yaw*R*0.22,fy=p.pitch*R*0.14;
-  c.globalAlpha=0.45;c.fillStyle='#ff8fab';[-1,1].forEach(sd=>{c.beginPath();c.ellipse(sd*R*0.58+fx*0.6,R*0.38+fy,R*0.14,R*0.08,0,0,Math.PI*2);c.fill()});c.globalAlpha=1;
+  c.globalAlpha=cfg.gender==='boy'?0.2:0.45;c.fillStyle='#ff8fab';[-1,1].forEach(sd=>{c.beginPath();c.ellipse(sd*R*0.58+fx*0.6,R*0.38+fy,R*0.14,R*0.08,0,0,Math.PI*2);c.fill()});c.globalAlpha=1;
   vtEyes(c,R,cfg,p,fx,fy);
   vtMouth(c,R,cfg,p,fx,fy);
   vtFrontHair(c,R,cfg);
@@ -1809,7 +1814,7 @@ function vtBuildOpts(){
   for(const[key,label,type,vals]of VT_OPTS){
     const row=el('div','vtRow'),wrap=el('div','vtSw');row.append(el('div','vtLbl',label));
     if(type==='color')vals.forEach(v=>{const b=el('button','vtC'+(VT.cfg[key]===v?' sel':''));b.style.background=v;b.title=v;b.onclick=()=>{VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
-    else if(type==='choice')vals.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg[key]===v?' on':''),n);b.onclick=()=>{VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
+    else if(type==='choice')vals.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg[key]===v?' on':''),n);b.onclick=()=>{if(key==='gender'&&VT.cfg.gender!==v)vtGenderPreset(v);VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
     else{
       VT_BGS.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg.bg===v?' on':''),n);b.onclick=()=>vtSetBg(v);wrap.appendChild(b)});
       const f=el('label','ctrl'+(VT.cfg.bg==='file'?' on':''),'🖼 ファイルから');f.style.cursor='pointer';
@@ -1817,6 +1822,11 @@ function vtBuildOpts(){
     }
     row.append(wrap);box.appendChild(row);
   }
+}
+function vtGenderPreset(g){
+  const c=VT.cfg;
+  if(g==='boy'){if(['long','twin','pony','bob'].includes(c.hairStyle))c.hairStyle='short';if(c.clothStyle==='sailor')c.clothStyle='shirt';if(c.acc==='ribbon')c.acc='none';if(c.eyeStyle==='kira')c.eyeStyle='round'}
+  else{if(['short','spiky'].includes(c.hairStyle))c.hairStyle='long';if(c.clothStyle==='shirt')c.clothStyle='hoodie'}
 }
 function vtOpenEditor(ctx){
   vtCtxName=ctx;VT.editorOpen=true;$('#vtEditor').classList.add('open');
@@ -1835,7 +1845,10 @@ function vtCloseEditor(ok){
 $('#startVt').onclick=()=>vtOpenEditor('host');
 $('#vtOk').onclick=()=>vtCloseEditor(true);
 $('#vtCancel').onclick=()=>vtCloseEditor(false);
-$('#vtRandom').onclick=()=>{for(const[key,,type,vals]of VT_OPTS){if(type==='color')VT.cfg[key]=rand(vals);else if(type==='choice')VT.cfg[key]=rand(vals)[0]}vtSaveCfg();vtBuildOpts()};
+$('#vtRandom').onclick=()=>{for(const[key,,type,vals]of VT_OPTS){if(type==='color')VT.cfg[key]=rand(vals);else if(type==='choice')VT.cfg[key]=rand(vals)[0]}
+  if(VT.cfg.gender==='boy'){VT.cfg.hairStyle=rand(['short','spiky','short','bob']);VT.cfg.clothStyle=rand(['hoodie','shirt','tee']);if(VT.cfg.acc==='ribbon')VT.cfg.acc='none'}
+  else{VT.cfg.hairStyle=rand(['short','bob','long','twin','pony']);if(VT.cfg.clothStyle==='shirt')VT.cfg.clothStyle=rand(['hoodie','sailor','tee'])}
+  vtSaveCfg();vtBuildOpts()};
 $('#vtEditBtn').onclick=()=>vtOpenEditor('edit');
 $('#vtSize').oninput=e=>vtSetSize(+e.target.value);
 $('#vtReset').onclick=()=>{VT.ax=640;VT.ay=430;vtSetSize(100)};
