@@ -45,6 +45,24 @@ main{display:grid;grid-template-columns:1fr 390px;gap:16px;padding:16px;height:c
 #aiSetup{display:flex;flex-direction:column;gap:6px}
 .tiny{font-size:11px!important;color:#bbb!important;line-height:1.6!important}
 .tiny a{color:#b39dff}
+.vtModal{position:fixed;inset:0;background:#000c;z-index:60;display:none;align-items:center;justify-content:center;padding:12px}
+.vtModal.open{display:flex}
+.vtCard{background:var(--panel);border-radius:18px;padding:16px;max-width:1000px;width:100%;max-height:96vh;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.vtCard h3{margin:0}
+.vtWrap{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}
+.vtPrevBox{display:flex;flex-direction:column;gap:6px}
+.vtPrevBox canvas{width:100%;border-radius:12px;background:#000;display:block}
+.vtOpts{display:flex;flex-direction:column;gap:8px;max-height:62vh;overflow:auto;padding-right:4px}
+.vtRow{display:flex;flex-direction:column;gap:4px}
+.vtLbl{font-size:12px;color:var(--sub)}
+.vtSw{display:flex;flex-wrap:wrap;gap:6px}
+.vtC{width:28px;height:28px;border-radius:50%;border:2px solid #fff3;padding:0}
+.vtC.sel{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.vtSw .ctrl{padding:5px 10px;font-size:12px}
+#vtDrag{position:absolute;inset:0;z-index:3;display:none;cursor:grab;touch-action:none}
+body.vt-host #vtDrag{display:block}
+.chooseCard{background:var(--panel);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:10px;min-width:280px;text-align:center}
+@media (max-width:760px){.vtWrap{grid-template-columns:1fr}.vtOpts{max-height:none}}
 .player:fullscreen{border-radius:0;aspect-ratio:auto;width:100%;height:100%}
 #waitBg{display:none;position:absolute;inset:0;z-index:4;background:radial-gradient(circle at 30% 30%,#3a1f5c,#0e0e13 70%);align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:15px;color:#cfc6ff;text-align:center;padding:20px}
 #waitBg .big{font-size:56px;animation:pulse 1.6s infinite}
@@ -186,7 +204,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
   <section class="stage">
     <div class="player" id="player">
       <video id="video" autoplay playsinline muted></video>
-      <video id="video2" autoplay playsinline></video><div class="vlabel" id="label1"></div><div class="vlabel" id="label2"></div>
+      <video id="video2" autoplay playsinline></video><div id="vtDrag" title="ドラッグでキャラを動かす／ホイールで大きさ"></div><div class="vlabel" id="label1"></div><div class="vlabel" id="label2"></div>
       <div id="waitBg"><div class="big">📡</div><div id="waitText">配信につないでいます…</div><button class="btn small" id="retryBtn" style="display:none" onclick="location.reload()">もう一度つなぐ</button></div>
       <button class="btn" id="unmuteBtn">🔊 タップで音声ON</button>
       <div class="badges"><div class="live" id="liveBadge">● LIVE</div><div class="tag" id="timer">00:00:00</div><div class="tag host-only" id="micTag">🎤 準備中</div><div class="tag host-only" id="aiTag" style="display:none;cursor:pointer"></div><div class="tag" id="musicTag" style="display:none"></div><div class="tag" id="shareTag" style="display:none;background:#7c4dffcc">🖥 画面共有中</div></div>
@@ -224,6 +242,7 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
               </div>
               <button class="btn" id="startCam">カメラ＋マイクで配信</button>
               <button class="btn ghost" id="startNoCam">マイクだけで配信</button>
+              <button class="btn purple" id="startVt">🧸 VTuberで配信（キャラを作る）</button>
             </div>
             <div class="card">
               <h3>👀 いま配信中</h3>
@@ -282,6 +301,16 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
         <button class="ctrl" id="fsBtn">⛶ 全画面</button>
         <button class="ctrl end host-only" id="endBtn">⏹ 配信終了</button>
       </div>
+    </div>
+
+    <div class="music host-only" id="vtBox" style="display:none">
+      <div class="mhead">🧸 VTuber <span id="vtState">キャラを動かしています</span></div>
+      <div class="row">
+        <button class="ctrl" id="vtEditBtn">🎨 キャラ・背景を変える</button>
+        <span class="mnote">大きさ</span><input type="range" id="vtSize" min="30" max="250" value="100">
+        <button class="ctrl" id="vtReset">↺ 位置と大きさをもどす</button>
+      </div>
+      <div class="mnote">映像の上でキャラをドラッグすると動かせます。マウスのホイールでも大きさを変えられます。画面共有中は、背景が共有画面に変わってキャラだけが上にのります。</div>
     </div>
 
     <div class="music host-only" id="aiBox" style="display:none">
@@ -347,6 +376,21 @@ footer{padding:6px 18px;font-size:11px;color:var(--sub);text-align:center}
   </aside>
 </main>
 <footer>ゆるLIVEは友だちどうしで遊ぶ「配信ごっこ」サイトです。リンクを知っている人だけが見られます。ボットの視聴者はコンピューターで、お金は一切かかりません。</footer>
+
+<div id="vtEditor" class="vtModal"><div class="vtCard">
+  <h3>🧸 VTuberキャラを作ろう</h3>
+  <div class="vtWrap">
+    <div class="vtPrevBox"><canvas id="vtPrev" width="640" height="360"></canvas><div class="mnote" id="vtCamNote">カメラをつけると、顔の動きにキャラがついてきます</div></div>
+    <div class="vtOpts" id="vtOpts"></div>
+  </div>
+  <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost" id="vtRandom">🎲 おまかせ</button><button class="btn ghost" id="vtCancel">やめる</button><button class="btn" id="vtOk">この姿で配信をはじめる</button></div>
+</div></div>
+<div id="collabChoose" class="vtModal"><div class="chooseCard">
+  <h3 style="margin:0">🤝 どの姿でコラボする？</h3>
+  <button class="btn" id="ccCam">📷 カメラで参加</button>
+  <button class="btn purple" id="ccVt">🧸 VTuberキャラで参加</button>
+  <button class="btn ghost" id="ccCancel">やめる</button>
+</div></div>
 
 <div id="endOverlay"><div class="endCard">
   <h2 id="endTitle">🎉 配信おつかれさま！</h2>
@@ -770,6 +814,7 @@ function replaceVideoTrack(nt,keepOld){
   for(const v of conns.values()){const pc=v.call&&v.call.peerConnection;if(!pc)continue;const snd=pc.getSenders().find(x=>x.track&&x.track.kind==='video')||pc.getSenders().find(x=>!x.track);if(snd)snd.replaceTrack(nt).catch(()=>{})}
 }
 async function retryCam(){
+  if(VT.on){try{const nt=await getCamTrack();vtSetCam(new MediaStream([nt]));$('#camRetry').style.display='none';sysLocal('📷 カメラがつきました！キャラが顔の動きについてきます')}catch(e){camFail(e)}return}
   if(sharing){sysLocal('🖥 画面共有を止めてからカメラをつけてね');return}
   if(!mediaOK()){sysLocal('⚠️ https:// のURLから開かないとカメラは使えません');return}
   try{
@@ -781,6 +826,7 @@ async function retryCam(){
   }catch(e){camFail(e)}
 }
 async function flipCamera(){
+  if(VT.on){sysLocal('🧸 VTuberモードでは、カメラはキャラを動かすのに使っています');return}
   if(sharing){sysLocal('🖥 画面共有中はカメラを切り替えられません');return}
   if(!camOn)return;
   const prev=facing;facing=facing==='user'?'environment':'user';
@@ -957,6 +1003,7 @@ function onViewerData(conn,d){
 /* ---------- 配信開始（配信者） ---------- */
 const genCode=()=>Array.from({length:6},()=>'abcdefghjkmnpqrstuvwxyz23456789'[ri(0,30)]).join('');
 async function startHost(useCam){
+  const vtStartMode=useCam==='vt';if(vtStartMode)useCam=false;
   role='host';document.body.classList.add('role-host');
   stopLobby();
   const hn=$('#hostNameIn').value.trim().slice(0,16),ht=$('#hostTitleIn').value.trim().slice(0,60);
@@ -970,13 +1017,14 @@ async function startHost(useCam){
   try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){actx=null}
   localStream=await getMedia(useCam);
   setupAudioMix();
+  if(vtStartMode)await vtBeginStream();
   video.srcObject=localStream;video.muted=true;video.play().catch(()=>{});
   setMirror(camOn);
   state.live=true;state.start=Date.now();$('#liveBadge').classList.add('on');startTimer();
   state.noBots=(document.querySelector('input[name=bots]:checked')||{}).value==='off';
   try{localStorage.setItem('yl_bots',state.noBots?'off':'on')}catch(e){}
   state.viewers=state.noBots?0:ri(2,6);
-  if(camOn)loadVision();else $('#aiStatus').textContent='👁 カメラOFF';
+  if(camOn)loadVision();else $('#aiStatus').textContent=VT.on?'🧸 VTuber':'👁 カメラOFF';
   openRoom();
   startRec();viewersLoop();chatterLoop();botScLoop();
   const mode=(document.querySelector('input[name=mode]:checked')||{}).value||'normal';
@@ -1046,6 +1094,7 @@ function endStream(){
   recOn=false;try{rec&&rec.abort()}catch(e){}
   try{speechSynthesis.cancel()}catch(e){}
   stopMusic(false);
+  vtStop();
   if(screenStream)screenStream.getTracks().forEach(t=>t.stop());
   setTimeout(()=>{if(micTrackRef)micTrackRef.stop();if(localStream)localStream.getTracks().forEach(t=>t.stop());try{peer&&peer.destroy()}catch(e){}},1500);
 }
@@ -1156,14 +1205,15 @@ async function startShare(){
   const st=ss.getVideoTracks()[0];if(!st){ss.getTracks().forEach(t=>t.stop());return}
   try{st.contentHint='detail'}catch(e){}
   screenStream=ss;sharing=true;
-  camKeep=camOn?localStream.getVideoTracks()[0]:null;
-  replaceVideoTrack(st,!!camKeep);
+  if(VT.on){vtSetScreen(ss)}
+  else{camKeep=camOn?localStream.getVideoTracks()[0]:null;replaceVideoTrack(st,!!camKeep)}
   st.onended=()=>stopShare();
   const at=ss.getAudioTracks()[0];
   if(at&&actx&&mixDest){try{screenAudioSrc=actx.createMediaStreamSource(new MediaStream([at]));screenAudioSrc.connect(mixDest)}catch(e){}}
   setMirror(false);
   $('#shareBtn').textContent='🛑 共有をやめる';$('#shareBtn').classList.add('on');
   emit({t:'share',on:true});
+  if(VT.on)sysLocal('🧸 キャラは共有画面の上にのっています。映像の上でドラッグすると位置を、ホイールか「大きさ」で大きさを変えられます');
   const surf=(st.getSettings&&st.getSettings().displaySurface)||'';
   sysLocal(surf==='browser'?'🖥 いまは「タブ」だけを共有中です。タブを変えても見せたいときは、いったん「🛑 共有をやめる」を押して「画面全体」を選び直してね':surf==='window'?'🖥 いまは「ウィンドウ」を共有中です。ほかのアプリも見せたいときは「画面全体」を選び直してね':'🖥 画面全体を共有中です。タブやアプリを変えても、そのまま見えます');
   if(at)sysLocal('🔊 パソコンの音も一緒に届いています');
@@ -1172,6 +1222,7 @@ async function startShare(){
 async function stopShare(){
   if(!sharing)return;sharing=false;
   if(screenAudioSrc){try{screenAudioSrc.disconnect()}catch(e){}screenAudioSrc=null}
+  if(VT.on){vtSetScreen(null);if(screenStream){screenStream.getTracks().forEach(t=>t.stop());screenStream=null}$('#shareBtn').textContent='🖥 画面共有';$('#shareBtn').classList.remove('on');emit({t:'share',on:false});return}
   let nt=null;
   if(camKeep&&camKeep.readyState==='live')nt=camKeep;
   else if(camOn){try{nt=await getCamTrack()}catch(e){}}
@@ -1432,7 +1483,7 @@ function endCollab(){
   emit({t:'collab',on:false});
   if(state.live)botsSay(['コラボおつかれ〜','楽しかった！','またコラボして！'],ri(1,2),500);
 }
-async function startCollab(){
+async function startCollab(kind){
   const code=$('#collabIn').value.replace(/\D/g,'');
   if(code.length!==4||code[0]<'1'||code[0]>String(MAXCH)){$('#collabIn').focus();return}
   const name=($('#collabNameIn').value.trim()||$('#homeName').value.trim()).slice(0,12);
@@ -1441,6 +1492,14 @@ async function startCollab(){
   try{myCollabStream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:{echoCancellation:true,noiseSuppression:true}})}
   catch(e){try{myCollabStream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e2){myCollabStream=null}}
   if(!myCollabStream){isCollab=false;startViewer('ch'+code[0],name);sysLocal('🤝 カメラもマイクも使えなかったので、視聴者として参加しました');return}
+  if(kind==='vt'){
+    const camT=myCollabStream.getVideoTracks()[0],aud=myCollabStream.getAudioTracks();
+    if(camT)vtSetCam(new MediaStream([camT]));
+    VT.on=true;
+    const ct=vtMakeCanvasTrack();
+    vtSetAudio(aud.length?new MediaStream([aud[0]]):null);
+    myCollabStream=new MediaStream([ct,...aud]);
+  }
   if(!myCollabStream.getVideoTracks().length)myCollabStream.addTrack(noCamTrack());
   startViewer('ch'+code[0],name);
   sysLocal('🤝 コラボの準備中…');
@@ -1449,10 +1508,11 @@ function onCollabOk(){
   if(!myCollabStream||!peer||!hostConn)return;
   peer.call(hostConn.peer,myCollabStream,{metadata:{kind:'collab'}});
   const v2=$('#video2');v2.srcObject=myCollabStream;v2.muted=true;v2.play().catch(()=>{});
-  player.classList.add('mirror2');
+  if(!VT.on)player.classList.add('mirror2');
   sysLocal('🤝 コラボ中！あなたのカメラと声がみんなに届いています（ヘッドホンがおすすめ）');
 }
 function stopMyCollab(){
+  if(VT.on)vtStop();
   if(myCollabStream){myCollabStream.getTracks().forEach(t=>t.stop());myCollabStream=null}
   isCollab=false;player.classList.remove('mirror2');
 }
@@ -1488,6 +1548,307 @@ function renderLobby(){
   }
 }
 function stopLobby(){clearInterval(lobbyTimer);lobbyTimer=null;if(lobbyPeer){try{lobbyPeer.destroy()}catch(e){}lobbyPeer=null}}
+
+/* ---------- VTuber ---------- */
+const VT_BGS=[['room','おへや'],['sky','青空'],['night','夜空'],['sakura','さくら'],['stage','ステージ'],['green','グリーンバック']];
+const VT_OPTS=[
+  ['skin','肌の色','color',['#ffe7da','#f9d3b4','#e8b48f','#c98e66','#8d5a3b']],
+  ['hairStyle','髪型','choice',[['short','ショート'],['bob','ボブ'],['long','ロング'],['twin','ツインテール'],['pony','ポニーテール']]],
+  ['hair','髪の色','color',['#2b2b33','#6b4226','#f3d36b','#ff8fb7','#7fd3ff','#b48cff','#f4f4f4','#ff5a4f','#5fd18b']],
+  ['eyeStyle','目','choice',[['round','まる目'],['tsuri','つり目'],['tare','たれ目'],['kira','キラキラ']]],
+  ['eye','目の色','color',['#4a3426','#3b6ea5','#2f9e6a','#d63a4a','#8e44ad','#e67e22','#36c6d9']],
+  ['mouthStyle','口','choice',[['normal','ふつう'],['cat','ねこ口'],['fang','キバ']]],
+  ['acc','アクセサリー','choice',[['none','なし'],['cat','ネコミミ'],['ribbon','リボン'],['glasses','メガネ'],['horn','ツノ']]],
+  ['cloth','服の色','color',['#ff6fa3','#6fa8ff','#7ee0b0','#ffd36f','#b48cff','#3a3a4a','#ffffff','#ff8a4c']],
+  ['clothStyle','服','choice',[['hoodie','パーカー'],['sailor','セーラー服'],['tee','Tシャツ']]],
+  ['bg','背景','bg',null]
+];
+const VT_DEFAULT={skin:'#ffe7da',hairStyle:'long',hair:'#ff8fb7',eyeStyle:'round',eye:'#3b6ea5',mouthStyle:'normal',acc:'cat',cloth:'#6fa8ff',clothStyle:'hoodie',bg:'room'};
+const VT={on:false,editorOpen:false,cfg:Object.assign({},VT_DEFAULT),camStream:null,camVideo:document.createElement('video'),landmarker:null,lmLoading:false,lastDet:0,seen:0,
+  pose:{yaw:0,pitch:0,roll:0,x:0,y:0,mouth:0,blinkL:0,blinkR:0},target:{yaw:0,pitch:0,roll:0,x:0,y:0,mouth:0,blinkL:0,blinkR:0},nextBlink:0,blinkUntil:0,
+  canvas:null,ctx:null,track:null,pctx:null,ax:640,ay:430,size:100,bgCache:null,bgDirty:true,bgFileCanvas:null,screenVideo:null,worker:null,an:null,anSrc:null,anBuf:null,actx:null};
+VT.camVideo.muted=true;VT.camVideo.playsInline=true;
+try{Object.assign(VT.cfg,JSON.parse(localStorage.getItem('yl_avatar')||'{}'))}catch(e){}
+try{const ps=JSON.parse(localStorage.getItem('yl_vtpos')||'null');if(ps){VT.ax=ps.ax;VT.ay=ps.ay;VT.size=ps.size}}catch(e){}
+try{const d=localStorage.getItem('yl_vtbg');if(d){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;c.getContext('2d').drawImage(im,0,0,1280,720);VT.bgFileCanvas=c;VT.bgDirty=true};im.src=d}}catch(e){}
+function vtSaveCfg(){try{localStorage.setItem('yl_avatar',JSON.stringify(VT.cfg))}catch(e){}}
+function vtSavePos(){try{localStorage.setItem('yl_vtpos',JSON.stringify({ax:VT.ax,ay:VT.ay,size:VT.size}))}catch(e){}}
+function shade(hex,a){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const f=a<0?0:255,q=Math.abs(a);r=Math.round((f-r)*q+r);g=Math.round((f-g)*q+g);b=Math.round((f-b)*q+b);return '#'+((1<<24)|(r<<16)|(g<<8)|b).toString(16).slice(1)}
+
+/* 背景 */
+function vtDrawPreset(c,k){
+  const W=1280,H=720;let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const lg=(a,b)=>{const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,0,W,H)};
+  if(k==='green'){c.fillStyle='#00b140';c.fillRect(0,0,W,H);return}
+  if(k==='sky'){lg('#6fb7ff','#e4f4ff');c.fillStyle='rgba(255,255,255,.9)';for(let i=0;i<7;i++){const x=rnd()*W,y=rnd()*H*0.55,s=40+rnd()*45;for(let j=0;j<4;j++){c.beginPath();c.arc(x+j*s*0.6,y+(j%2)*s*0.2,s*(0.6+rnd()*0.4),0,Math.PI*2);c.fill()}}c.fillStyle='#8fd18a';c.beginPath();c.ellipse(W*0.3,H*1.05,W*0.6,H*0.25,0,0,Math.PI*2);c.fill();c.fillStyle='#7cc576';c.beginPath();c.ellipse(W*0.85,H*1.08,W*0.5,H*0.22,0,0,Math.PI*2);c.fill();return}
+  if(k==='night'){lg('#0b1033','#3a2463');for(let i=0;i<180;i++){c.fillStyle='rgba(255,255,255,'+(0.3+rnd()*0.7)+')';c.beginPath();c.arc(rnd()*W,rnd()*H*0.8,rnd()*1.8+0.3,0,Math.PI*2);c.fill()}const mg=c.createRadialGradient(W*0.82,H*0.2,30,W*0.82,H*0.2,150);mg.addColorStop(0,'#fff6c9aa');mg.addColorStop(1,'#fff6c900');c.fillStyle=mg;c.fillRect(0,0,W,H);c.fillStyle='#fff6c9';c.beginPath();c.arc(W*0.82,H*0.2,46,0,Math.PI*2);c.fill();c.fillStyle='#120c2a';for(let i=0;i<16;i++){const w=50+rnd()*60,h=60+rnd()*140;c.fillRect(i*W/16,H-h,w,h)}return}
+  if(k==='sakura'){lg('#ffd6e3','#fff4f8');for(let i=0;i<70;i++){c.save();c.translate(rnd()*W,rnd()*H);c.rotate(rnd()*6);c.fillStyle='rgba(255,'+(130+rnd()*60|0)+','+(170+rnd()*40|0)+',.8)';c.beginPath();c.ellipse(0,0,10+rnd()*8,6+rnd()*4,0,0,Math.PI*2);c.fill();c.restore()}return}
+  if(k==='stage'){lg('#160a24','#2b1240');[['#ff4d8d',0.25],['#7c4dff',0.5],['#40c4ff',0.75]].forEach(([col,px])=>{const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,col+'aa');g.addColorStop(1,col+'00');c.fillStyle=g;c.beginPath();c.moveTo(W*px-40,0);c.lineTo(W*px+40,0);c.lineTo(W*px+260,H);c.lineTo(W*px-260,H);c.closePath();c.fill()});c.fillStyle='#0008';c.fillRect(0,H*0.82,W,H*0.18);return}
+  lg('#fff1e6','#ffe0ea');c.fillStyle='#e9cdb5';c.fillRect(0,H*0.78,W,H*0.22);c.fillStyle='#d9b99f';c.fillRect(0,H*0.78,W,6);
+  c.fillStyle='#fff';c.fillRect(W*0.07,H*0.12,W*0.24,H*0.4);const g=c.createLinearGradient(0,H*0.14,0,H*0.5);g.addColorStop(0,'#8ecbff');g.addColorStop(1,'#d8efff');c.fillStyle=g;c.fillRect(W*0.08,H*0.14,W*0.22,H*0.36);c.fillStyle='#fff';c.fillRect(W*0.188,H*0.14,8,H*0.36);c.fillRect(W*0.08,H*0.31,W*0.22,8);
+  c.fillStyle='#c79a7a';c.fillRect(W*0.72,H*0.3,W*0.2,12);['#ff8fab','#8fd3ff','#ffd36f','#b48cff'].forEach((col,i)=>{c.fillStyle=col;c.fillRect(W*0.73+i*45,H*0.3-70+(i%2)*10,32,70-(i%2)*10)});
+  c.fillStyle='#d98b5f';c.fillRect(W*0.86,H*0.66,70,80);c.fillStyle='#5cbf6a';for(let i=0;i<6;i++){c.beginPath();c.ellipse(W*0.86+35+(i-2.5)*14,H*0.62-(i%2)*20,16,40,(i-2.5)*0.3,0,Math.PI*2);c.fill()}
+}
+function vtBgCanvas(){
+  if(VT.cfg.bg==='file'&&VT.bgFileCanvas)return VT.bgFileCanvas;
+  if(!VT.bgCache||VT.bgDirty){if(!VT.bgCache){VT.bgCache=document.createElement('canvas');VT.bgCache.width=1280;VT.bgCache.height=720}const c=VT.bgCache.getContext('2d');c.clearRect(0,0,1280,720);vtDrawPreset(c,VT.cfg.bg==='file'?'room':VT.cfg.bg);VT.bgDirty=false}
+  return VT.bgCache;
+}
+function vtSetBg(v){VT.cfg.bg=v;VT.bgDirty=true;vtSaveCfg();if(VT.editorOpen)vtBuildOpts()}
+function vtLoadBgFile(f){
+  if(!f)return;const img=new Image();
+  img.onload=()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;const x=c.getContext('2d');const sc=Math.max(1280/img.width,720/img.height),w=img.width*sc,h=img.height*sc;x.drawImage(img,(1280-w)/2,(720-h)/2,w,h);VT.bgFileCanvas=c;try{localStorage.setItem('yl_vtbg',c.toDataURL('image/jpeg',0.8))}catch(e){}URL.revokeObjectURL(img.src);vtSetBg('file')};
+  img.onerror=()=>alert('この画像は読みこめませんでした');
+  img.src=URL.createObjectURL(f);
+}
+
+/* キャラの絵 */
+function vtStar(c,x,y,r){c.save();c.translate(x,y);c.fillStyle='#fff';c.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?r*0.35:r;c.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}c.closePath();c.fill();c.restore()}
+function vtBody(c,R,cfg){
+  c.fillStyle=shade(cfg.skin,-0.08);c.fillRect(-R*0.17,R*0.55,R*0.34,R*0.55);
+  const col=cfg.cloth;c.fillStyle=col;c.beginPath();
+  c.moveTo(-R*0.3,R*0.98);c.lineTo(-R*0.9,R*1.22);c.quadraticCurveTo(-R*1.2,R*1.35,-R*1.25,R*2.5);c.lineTo(R*1.25,R*2.5);c.quadraticCurveTo(R*1.2,R*1.35,R*0.9,R*1.22);c.lineTo(R*0.3,R*0.98);c.quadraticCurveTo(0,R*1.12,-R*0.3,R*0.98);c.closePath();c.fill();
+  if(cfg.clothStyle==='hoodie'){c.fillStyle=shade(col,-0.18);c.beginPath();c.ellipse(0,R*1.02,R*0.55,R*0.2,0,0,Math.PI);c.fill();c.strokeStyle='#fff';c.lineWidth=R*0.035;c.lineCap='round';[-1,1].forEach(sd=>{c.beginPath();c.moveTo(sd*R*0.16,R*1.12);c.lineTo(sd*R*0.2,R*1.6);c.stroke()})}
+  else if(cfg.clothStyle==='sailor'){c.fillStyle='#fff';c.beginPath();c.moveTo(-R*0.85,R*1.2);c.lineTo(0,R*1.75);c.lineTo(R*0.85,R*1.2);c.lineTo(R*0.3,R*1.0);c.lineTo(0,R*1.35);c.lineTo(-R*0.3,R*1.0);c.closePath();c.fill();c.fillStyle='#e63950';c.beginPath();c.moveTo(-R*0.18,R*1.42);c.lineTo(R*0.18,R*1.42);c.lineTo(0,R*1.85);c.closePath();c.fill()}
+  else{c.strokeStyle=shade(col,-0.25);c.lineWidth=R*0.04;c.beginPath();c.arc(0,R*0.95,R*0.3,0.15*Math.PI,0.85*Math.PI);c.stroke()}
+}
+function vtBackHair(c,R,cfg,t){
+  c.fillStyle=cfg.hair;const st=cfg.hairStyle;
+  c.beginPath();c.ellipse(0,-R*0.05,R*1.1,R*1.1,0,0,Math.PI*2);c.fill();
+  if(st==='long'){c.beginPath();c.moveTo(-R*1.08,0);c.lineTo(-R*1.15,R*1.9);c.quadraticCurveTo(0,R*2.15,R*1.15,R*1.9);c.lineTo(R*1.08,0);c.closePath();c.fill()}
+  if(st==='bob'){c.beginPath();c.moveTo(-R*1.1,0);c.quadraticCurveTo(-R*1.2,R*0.85,-R*0.8,R*0.95);c.lineTo(R*0.8,R*0.95);c.quadraticCurveTo(R*1.2,R*0.85,R*1.1,0);c.closePath();c.fill()}
+  if(st==='twin'){const sw=Math.sin(t/500)*0.08;[-1,1].forEach(sd=>{c.save();c.translate(sd*R*1.05,-R*0.45);c.rotate(sd*(0.25+sw));c.beginPath();c.ellipse(sd*R*0.15,R*0.8,R*0.32,R*0.95,0,0,Math.PI*2);c.fill();c.restore()})}
+  if(st==='pony'){const sw=Math.sin(t/550)*0.1;c.save();c.translate(R*0.3,-R*0.9);c.rotate(0.6+sw);c.beginPath();c.ellipse(R*0.2,R*0.75,R*0.3,R*0.95,0,0,Math.PI*2);c.fill();c.restore()}
+}
+function vtFrontHair(c,R,cfg){
+  c.fillStyle=cfg.hair;c.beginPath();c.moveTo(-R*1.05,R*0.15);
+  c.bezierCurveTo(-R*1.15,-R*1.45,R*1.15,-R*1.45,R*1.05,R*0.15);
+  const pts=cfg.hairStyle==='short'?[[0.9,-0.15],[0.7,-0.42],[0.5,-0.25],[0.25,-0.5],[0,-0.3],[-0.25,-0.5],[-0.5,-0.25],[-0.7,-0.42],[-0.9,-0.15]]:[[0.95,0.1],[0.78,-0.4],[0.55,-0.18],[0.3,-0.48],[0.08,-0.22],[-0.15,-0.5],[-0.38,-0.2],[-0.62,-0.45],[-0.82,-0.1],[-0.95,0.1]];
+  pts.forEach(([a,b])=>c.lineTo(R*a,R*b));c.closePath();c.fill();
+  if(cfg.hairStyle!=='short'){[-1,1].forEach(sd=>{c.beginPath();c.moveTo(sd*R*0.98,-R*0.2);c.quadraticCurveTo(sd*R*1.08,R*0.4,sd*R*0.88,R*0.75);c.quadraticCurveTo(sd*R*0.85,R*0.3,sd*R*0.78,-R*0.1);c.closePath();c.fill()})}
+  c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=R*0.05;c.lineCap='round';c.beginPath();c.arc(0,-R*0.15,R*0.75,1.2*Math.PI,1.45*Math.PI);c.stroke();
+}
+function vtEyes(c,R,cfg,p,fx,fy){
+  const st=cfg.eyeStyle;
+  [-1,1].forEach(sd=>{
+    const bl=sd<0?p.blinkL:p.blinkR,o=Math.max(0,Math.min(1,1-bl*1.2));
+    const w=R*0.2,h=R*0.27;
+    c.save();c.translate(sd*R*0.4+fx,R*0.1+fy);c.rotate(sd*(st==='tsuri'?-0.2:st==='tare'?0.2:0));
+    c.strokeStyle=shade(cfg.hair==='#f4f4f4'?'#999999':cfg.hair,-0.35);c.lineWidth=R*0.035;c.lineCap='round';c.beginPath();c.moveTo(-w*0.8,-h*1.3);c.quadraticCurveTo(0,-h*1.6,w*0.8,-h*1.3);c.stroke();
+    if(o<0.18){c.strokeStyle='#3b2a2a';c.lineWidth=R*0.045;c.beginPath();c.arc(0,-h*0.1,w*0.95,0.15*Math.PI,0.85*Math.PI);c.stroke()}
+    else{
+      c.save();c.scale(1,o);
+      c.fillStyle='#fff';c.beginPath();c.ellipse(0,0,w,h,0,0,Math.PI*2);c.fill();
+      const lx=Math.max(-1,Math.min(1,p.yaw))*w*0.25;
+      c.fillStyle=cfg.eye;c.beginPath();c.ellipse(lx,h*0.08,w*0.78,h*0.82,0,0,Math.PI*2);c.fill();
+      c.fillStyle=shade(cfg.eye,-0.45);c.beginPath();c.ellipse(lx,h*0.15,w*0.4,h*0.45,0,0,Math.PI*2);c.fill();
+      c.fillStyle=shade(cfg.eye,0.35);c.beginPath();c.ellipse(lx,h*0.55,w*0.5,h*0.2,0,0,Math.PI*2);c.fill();
+      c.fillStyle='#fff';c.beginPath();c.arc(lx-w*0.3,-h*0.3,w*0.28,0,Math.PI*2);c.fill();c.beginPath();c.arc(lx+w*0.3,h*0.35,w*0.12,0,Math.PI*2);c.fill();
+      if(st==='kira')vtStar(c,lx+w*0.25,-h*0.35,w*0.24);
+      c.restore();
+      c.strokeStyle='#2b1d1d';c.lineWidth=R*0.055;c.lineCap='round';c.beginPath();c.ellipse(0,0,w*1.05,h*o*1.02,0,1.08*Math.PI,1.92*Math.PI);c.stroke();
+      c.beginPath();c.moveTo(sd*w*1.0,-h*o*0.35);c.lineTo(sd*w*1.3,-h*o*0.6);c.stroke();
+    }
+    c.restore();
+  });
+}
+function vtMouth(c,R,cfg,p,fx,fy){
+  const mx=fx*0.8,my=R*0.5+fy,m=p.mouth;
+  if(m>0.12){
+    const w=R*0.12*(0.8+m*0.3),h=R*0.04+R*0.18*m;
+    c.fillStyle='#7a2233';c.beginPath();c.ellipse(mx,my+h*0.3,w,h,0,0,Math.PI*2);c.fill();
+    c.save();c.beginPath();c.ellipse(mx,my+h*0.3,w,h,0,0,Math.PI*2);c.clip();c.fillStyle='#ff7b93';c.beginPath();c.ellipse(mx,my+h*1.05,w*0.8,h*0.6,0,0,Math.PI*2);c.fill();c.restore();
+  }else{
+    c.strokeStyle='#7a2233';c.lineWidth=R*0.035;c.lineCap='round';c.beginPath();
+    if(cfg.mouthStyle==='cat'){const r=R*0.06;c.arc(mx-r,my,r,0.1*Math.PI,0.9*Math.PI);c.moveTo(mx+r+r*Math.cos(0.1*Math.PI),my+r*Math.sin(0.1*Math.PI));c.arc(mx+r,my,r,0.1*Math.PI,0.9*Math.PI)}
+    else c.arc(mx,my-R*0.05,R*0.1,0.2*Math.PI,0.8*Math.PI);
+    c.stroke();
+  }
+  if(cfg.mouthStyle==='fang'){c.fillStyle='#fff';c.beginPath();c.moveTo(mx+R*0.03,my);c.lineTo(mx+R*0.09,my);c.lineTo(mx+R*0.06,my+R*0.07);c.closePath();c.fill()}
+}
+function vtCatEars(c,R,cfg){[-1,1].forEach(sd=>{c.fillStyle=cfg.hair;c.beginPath();c.moveTo(sd*R*0.35,-R*0.85);c.lineTo(sd*R*0.85,-R*1.45);c.lineTo(sd*R*0.95,-R*0.55);c.closePath();c.fill();c.fillStyle='#ffb3c6';c.beginPath();c.moveTo(sd*R*0.48,-R*0.85);c.lineTo(sd*R*0.82,-R*1.28);c.lineTo(sd*R*0.86,-R*0.7);c.closePath();c.fill()})}
+function vtHorns(c,R){[-1,1].forEach(sd=>{c.fillStyle='#f3e3c3';c.beginPath();c.moveTo(sd*R*0.3,-R*0.9);c.quadraticCurveTo(sd*R*0.45,-R*1.5,sd*R*0.75,-R*1.55);c.quadraticCurveTo(sd*R*0.55,-R*1.25,sd*R*0.6,-R*0.82);c.closePath();c.fill()})}
+function vtRibbon(c,R){c.save();c.translate(R*0.62,-R*0.78);c.rotate(0.35);c.fillStyle='#ff4d6d';c.beginPath();c.moveTo(0,0);c.lineTo(-R*0.38,-R*0.22);c.lineTo(-R*0.38,R*0.22);c.closePath();c.fill();c.beginPath();c.moveTo(0,0);c.lineTo(R*0.38,-R*0.22);c.lineTo(R*0.38,R*0.22);c.closePath();c.fill();c.fillStyle='#d62850';c.beginPath();c.arc(0,0,R*0.09,0,Math.PI*2);c.fill();c.restore()}
+function vtGlasses(c,R,fx,fy){c.strokeStyle='#333';c.lineWidth=R*0.035;[-1,1].forEach(sd=>{c.beginPath();c.arc(sd*R*0.4+fx,R*0.1+fy,R*0.27,0,Math.PI*2);c.stroke()});c.beginPath();c.moveTo(-R*0.13+fx,R*0.08+fy);c.quadraticCurveTo(fx,R*0.02+fy,R*0.13+fx,R*0.08+fy);c.stroke()}
+function vtAvatar(c,x,y,s,cfg,p,t){
+  const R=90*s;
+  c.save();c.translate(x+p.x*R*1.4,y+p.y*R*0.8+Math.sin(t/700)*R*0.025);
+  c.save();c.rotate(p.roll*0.2);vtBody(c,R,cfg);c.restore();
+  c.save();c.translate(0,-R*0.2);c.rotate(p.roll);c.translate(p.yaw*R*0.1,p.pitch*R*0.06);
+  vtBackHair(c,R,cfg,t);
+  if(cfg.acc==='cat')vtCatEars(c,R,cfg);
+  if(cfg.acc==='horn')vtHorns(c,R);
+  c.fillStyle=cfg.skin;c.beginPath();c.ellipse(0,0,R,R,0,0,Math.PI*2);c.fill();
+  const fx=p.yaw*R*0.22,fy=p.pitch*R*0.14;
+  c.globalAlpha=0.45;c.fillStyle='#ff8fab';[-1,1].forEach(sd=>{c.beginPath();c.ellipse(sd*R*0.58+fx*0.6,R*0.38+fy,R*0.14,R*0.08,0,0,Math.PI*2);c.fill()});c.globalAlpha=1;
+  vtEyes(c,R,cfg,p,fx,fy);
+  vtMouth(c,R,cfg,p,fx,fy);
+  vtFrontHair(c,R,cfg);
+  if(cfg.acc==='ribbon')vtRibbon(c,R);
+  if(cfg.acc==='glasses')vtGlasses(c,R,fx,fy);
+  c.restore();c.restore();
+}
+
+/* 顔の読み取り */
+async function vtLoadTracker(){
+  if(VT.landmarker||VT.lmLoading)return;VT.lmLoading=true;
+  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const model='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+  try{
+    const vision=await import(base+'/vision_bundle.mjs');
+    const fs=await vision.FilesetResolver.forVisionTasks(base+'/wasm');
+    const mk=d=>vision.FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:model,delegate:d},outputFaceBlendshapes:true,runningMode:'VIDEO',numFaces:1});
+    try{VT.landmarker=await mk('GPU')}catch(e){VT.landmarker=await mk('CPU')}
+  }catch(e){console.warn('face tracker',e)}
+  VT.lmLoading=false;
+}
+function vtTrack(now){
+  const v=VT.camVideo;
+  if(!VT.landmarker||v.readyState<2||!v.videoWidth||now-VT.lastDet<45)return;
+  VT.lastDet=now;
+  let res;try{res=VT.landmarker.detectForVideo(v,now)}catch(e){return}
+  const lm=res&&res.faceLandmarks&&res.faceLandmarks[0];if(!lm)return;
+  VT.seen=now;
+  const L=lm[33],Rt=lm[263],N=lm[1];
+  const cx=(L.x+Rt.x)/2,cy=(L.y+Rt.y)/2,ed=Math.hypot(Rt.x-L.x,Rt.y-L.y)||0.1;
+  const bs={};((res.faceBlendshapes&&res.faceBlendshapes[0]&&res.faceBlendshapes[0].categories)||[]).forEach(k=>bs[k.categoryName]=k.score);
+  const cl=(v,a)=>Math.max(-a,Math.min(a,v));
+  const T=VT.target;
+  T.roll=cl(-Math.atan2(Rt.y-L.y,Rt.x-L.x),0.6);
+  T.yaw=cl(-(N.x-cx)/ed*2.2,1);
+  T.pitch=cl(((N.y-cy)/ed-0.55)*2.5,1);
+  T.x=cl(-(cx-0.5)*1.2,0.45);T.y=cl((cy-0.45)*0.8,0.3);
+  T.mouth=Math.min(1,(bs.jawOpen||0)*1.8);
+  T.blinkL=bs.eyeBlinkRight||0;T.blinkR=bs.eyeBlinkLeft||0;
+}
+function vtSetAudio(stream){
+  try{
+    if(VT.anSrc){try{VT.anSrc.disconnect()}catch(e){}}VT.an=null;VT.anSrc=null;
+    if(!stream)return;
+    const ctx=actx||VT.actx||(VT.actx=new(window.AudioContext||window.webkitAudioContext)());
+    if(ctx.resume)ctx.resume().catch(()=>{});
+    VT.anSrc=ctx.createMediaStreamSource(stream);VT.an=ctx.createAnalyser();VT.an.fftSize=512;VT.anSrc.connect(VT.an);VT.anBuf=new Float32Array(512);
+  }catch(e){console.warn(e)}
+}
+function vtAudioLevel(){if(!VT.an)return 0;VT.an.getFloatTimeDomainData(VT.anBuf);let s=0;for(let i=0;i<VT.anBuf.length;i++)s+=VT.anBuf[i]*VT.anBuf[i];return Math.max(0,Math.min(1,(Math.sqrt(s/VT.anBuf.length)-0.015)*9))}
+function vtTick(){
+  const now=performance.now(),P=VT.pose,T=VT.target;
+  vtTrack(now);
+  if(now-VT.seen>700){
+    T.yaw=Math.sin(now/1700)*0.15;T.roll=Math.sin(now/2300)*0.06;T.pitch=0;T.x=0;T.y=0;T.mouth=0;
+    if(now>VT.nextBlink){VT.blinkUntil=now+130;VT.nextBlink=now+2500+Math.random()*3000}
+    T.blinkL=T.blinkR=now<VT.blinkUntil?1:0;
+  }
+  ['yaw','pitch','roll','x','y'].forEach(k=>P[k]+=(T[k]-P[k])*0.35);
+  P.blinkL+=(T.blinkL-P.blinkL)*0.6;P.blinkR+=(T.blinkR-P.blinkR)*0.6;
+  P.mouth+=(Math.max(T.mouth,vtAudioLevel())-P.mouth)*0.5;
+  if(VT.on&&VT.ctx)vtDrawMain(now);
+  if(VT.editorOpen&&VT.pctx)vtDrawPreview(now);
+}
+function vtDrawMain(now){
+  const c=VT.ctx,W=1280,H=720,sv=VT.screenVideo;
+  if(sv&&sv.readyState>=2&&sv.videoWidth){c.fillStyle='#000';c.fillRect(0,0,W,H);const sc=Math.min(W/sv.videoWidth,H/sv.videoHeight),w=sv.videoWidth*sc,h=sv.videoHeight*sc;c.drawImage(sv,(W-w)/2,(H-h)/2,w,h)}
+  else c.drawImage(vtBgCanvas(),0,0);
+  vtAvatar(c,VT.ax,VT.ay,VT.size/100,VT.cfg,VT.pose,now);
+}
+function vtDrawPreview(now){
+  const c=VT.pctx,W=640,H=360;
+  c.drawImage(vtBgCanvas(),0,0,W,H);
+  vtAvatar(c,320,205,0.62,VT.cfg,VT.pose,now);
+  const v=VT.camVideo;
+  if(v.readyState>=2&&v.videoWidth){c.save();c.translate(W-10,10);c.scale(-1,1);c.drawImage(v,0,0,120,90);c.restore();c.strokeStyle='#fff8';c.lineWidth=2;c.strokeRect(W-130,10,120,90)}
+  c.fillStyle='#000a';c.fillRect(8,H-30,250,22);c.fillStyle='#fff';c.font='13px sans-serif';
+  c.fillText(!VT.camStream?'カメラなし（自動でゆれます）':VT.lmLoading?'顔の読み取りを準備中…':now-VT.seen<700?'😀 顔の動きを読み取り中':VT.landmarker?'顔が見つかりません（カメラの正面へ）':'顔の読み取りが使えません',14,H-14);
+}
+function vtTickerStart(){
+  if(VT.worker)return;
+  const b=new Blob(['let i;onmessage=e=>{clearInterval(i);if(e.data>0)i=setInterval(()=>postMessage(0),e.data)}'],{type:'text/javascript'});
+  VT.worker=new Worker(URL.createObjectURL(b));VT.worker.onmessage=()=>{try{vtTick()}catch(e){console.warn(e)}};VT.worker.postMessage(33);
+}
+function vtTickerStop(){if(VT.on||VT.editorOpen||!VT.worker)return;VT.worker.postMessage(0);VT.worker.terminate();VT.worker=null}
+function vtSetCam(stream){
+  if(VT.camStream&&VT.camStream!==stream)VT.camStream.getTracks().forEach(t=>t.stop());
+  VT.camStream=stream;VT.camVideo.srcObject=stream;VT.camVideo.play().catch(()=>{});vtLoadTracker();
+}
+async function vtEnsureCam(){
+  const t=VT.camStream&&VT.camStream.getVideoTracks()[0];
+  if(t&&t.readyState==='live')return;
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'}});vtSetCam(s);$('#vtCamNote').textContent='カメラで顔の動きを読み取っています（はじめは準備に少し時間がかかります）'}
+  catch(e){VT.camStream=null;$('#vtCamNote').textContent='カメラが使えないので、キャラは自動でゆれます（配信中は声に合わせて口が動きます）'}
+}
+function vtMakeCanvasTrack(){
+  if(!VT.canvas){VT.canvas=document.createElement('canvas');VT.canvas.width=1280;VT.canvas.height=720;VT.ctx=VT.canvas.getContext('2d')}
+  vtDrawMain(performance.now());
+  VT.track=VT.canvas.captureStream(30).getVideoTracks()[0];
+  vtTickerStart();
+  return VT.track;
+}
+async function vtBeginStream(){
+  VT.on=true;
+  await vtEnsureCam();
+  const tr=vtMakeCanvasTrack();
+  replaceVideoTrack(tr,false);
+  if(micTrackRef)vtSetAudio(new MediaStream([micTrackRef]));
+  document.body.classList.add('vt-host');$('#vtBox').style.display='flex';$('#vtSize').value=VT.size;
+  if(!VT.camStream){$('#vtState').textContent='カメラなし（声に合わせて口が動きます）';$('#camRetry').style.display='inline-block'}
+}
+function vtSetScreen(ss){
+  if(!ss){VT.screenVideo=null;return}
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=new MediaStream(ss.getVideoTracks());v.play().catch(()=>{});VT.screenVideo=v;
+}
+function vtStop(){
+  VT.on=false;try{VT.track&&VT.track.stop()}catch(e){}VT.track=null;
+  if(VT.camStream){VT.camStream.getTracks().forEach(t=>t.stop());VT.camStream=null}
+  VT.screenVideo=null;vtSetAudio(null);
+  document.body.classList.remove('vt-host');$('#vtBox').style.display='none';vtTickerStop();
+}
+function vtSetSize(v){VT.size=Math.max(30,Math.min(250,Math.round(v)));$('#vtSize').value=VT.size;vtSavePos()}
+let vtCtxName='host';
+function vtBuildOpts(){
+  const box=$('#vtOpts');box.innerHTML='';
+  for(const[key,label,type,vals]of VT_OPTS){
+    const row=el('div','vtRow'),wrap=el('div','vtSw');row.append(el('div','vtLbl',label));
+    if(type==='color')vals.forEach(v=>{const b=el('button','vtC'+(VT.cfg[key]===v?' sel':''));b.style.background=v;b.title=v;b.onclick=()=>{VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
+    else if(type==='choice')vals.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg[key]===v?' on':''),n);b.onclick=()=>{VT.cfg[key]=v;vtSaveCfg();vtBuildOpts()};wrap.appendChild(b)});
+    else{
+      VT_BGS.forEach(([v,n])=>{const b=el('button','ctrl'+(VT.cfg.bg===v?' on':''),n);b.onclick=()=>vtSetBg(v);wrap.appendChild(b)});
+      const f=el('label','ctrl'+(VT.cfg.bg==='file'?' on':''),'🖼 ファイルから');f.style.cursor='pointer';
+      const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.hidden=true;inp.onchange=e=>vtLoadBgFile(e.target.files[0]);f.appendChild(inp);wrap.appendChild(f);
+    }
+    row.append(wrap);box.appendChild(row);
+  }
+}
+function vtOpenEditor(ctx){
+  vtCtxName=ctx;VT.editorOpen=true;$('#vtEditor').classList.add('open');
+  $('#vtOk').textContent=ctx==='host'?'この姿で配信をはじめる':ctx==='collab'?'この姿でコラボに参加':'保存して閉じる';
+  $('#vtCancel').textContent=ctx==='edit'?'閉じる':'やめる';
+  vtBuildOpts();if(!VT.pctx)VT.pctx=$('#vtPrev').getContext('2d');
+  vtTickerStart();vtEnsureCam();
+}
+function vtCloseEditor(ok){
+  VT.editorOpen=false;$('#vtEditor').classList.remove('open');vtSaveCfg();
+  if(vtCtxName==='edit'){vtTickerStop();return}
+  if(!ok){if(!VT.on&&VT.camStream){VT.camStream.getTracks().forEach(t=>t.stop());VT.camStream=null}vtTickerStop();return}
+  if(vtCtxName==='host')startHost('vt');else if(vtCtxName==='collab')startCollab('vt');
+  vtTickerStop();
+}
+$('#startVt').onclick=()=>vtOpenEditor('host');
+$('#vtOk').onclick=()=>vtCloseEditor(true);
+$('#vtCancel').onclick=()=>vtCloseEditor(false);
+$('#vtRandom').onclick=()=>{for(const[key,,type,vals]of VT_OPTS){if(type==='color')VT.cfg[key]=rand(vals);else if(type==='choice')VT.cfg[key]=rand(vals)[0]}vtSaveCfg();vtBuildOpts()};
+$('#vtEditBtn').onclick=()=>vtOpenEditor('edit');
+$('#vtSize').oninput=e=>vtSetSize(+e.target.value);
+$('#vtReset').onclick=()=>{VT.ax=640;VT.ay=430;vtSetSize(100)};
+(()=>{
+  const dl=$('#vtDrag');let drag=null;
+  const toC=e=>{const r=dl.getBoundingClientRect(),sc=Math.min(r.width/1280,r.height/720),ox=(r.width-1280*sc)/2,oy=(r.height-720*sc)/2;return[(e.clientX-r.left-ox)/sc,(e.clientY-r.top-oy)/sc]};
+  dl.addEventListener('pointerdown',e=>{if(!VT.on)return;const[x,y]=toC(e);drag={dx:x-VT.ax,dy:y-VT.ay};try{dl.setPointerCapture(e.pointerId)}catch(_){}dl.style.cursor='grabbing'});
+  dl.addEventListener('pointermove',e=>{if(!drag)return;const[x,y]=toC(e);VT.ax=Math.max(0,Math.min(1280,x-drag.dx));VT.ay=Math.max(0,Math.min(820,y-drag.dy))});
+  const up=()=>{if(drag){drag=null;dl.style.cursor='grab';vtSavePos()}};
+  dl.addEventListener('pointerup',up);dl.addEventListener('pointercancel',up);
+  dl.addEventListener('wheel',e=>{if(!VT.on)return;e.preventDefault();vtSetSize(VT.size*(e.deltaY<0?1.08:0.92))},{passive:false});
+  document.addEventListener('pointerdown',()=>{if(VT.actx&&VT.actx.state!=='running')VT.actx.resume().catch(()=>{})});
+})();
 
 /* ---------- 視聴（見る人） ---------- */
 const myName=()=>($('#nameIn').value.trim()||'視聴者').slice(0,12);
@@ -1556,7 +1917,10 @@ function setMirror(on){state.mirror=on;player.classList.toggle('mirror',on);$('#
 
 $('#startCam').onclick=()=>startHost(true);
 $('#startNoCam').onclick=()=>startHost(false);
-$('#collabBtn').onclick=startCollab;
+$('#collabBtn').onclick=()=>{const code=$('#collabIn').value.replace(/\D/g,'');if(code.length!==4||code[0]<'1'||code[0]>String(MAXCH)){$('#collabIn').focus();return}$('#collabChoose').classList.add('open')};
+$('#ccCam').onclick=()=>{$('#collabChoose').classList.remove('open');startCollab('cam')};
+$('#ccVt').onclick=()=>{$('#collabChoose').classList.remove('open');vtOpenEditor('collab')};
+$('#ccCancel').onclick=()=>$('#collabChoose').classList.remove('open');
 $('#endCollabBtn').onclick=()=>{if(state.live)endCollab()};
 $('#joinBtn').onclick=()=>startViewer(roomParam,$('#joinName').value.trim());
 $('#sendBtn').onclick=sendChat;
