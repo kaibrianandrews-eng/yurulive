@@ -1673,9 +1673,9 @@ function vtGlasses(c,R,fx,fy){c.strokeStyle='#333';c.lineWidth=R*0.035;[-1,1].fo
 function vtAvatar(c,x,y,s,cfg,p,t){
   const R=90*s;
   c.save();c.translate(x+p.x*R*1.4,y+p.y*R*0.8+Math.sin(t/700)*R*0.025);
+  c.save();c.translate(0,-R*0.2);c.rotate(p.roll);c.translate(p.yaw*R*0.1,p.pitch*R*0.06);vtBackHair(c,R,cfg,t);c.restore();
   c.save();c.rotate(p.roll*0.2);vtBody(c,R,cfg);c.restore();
   c.save();c.translate(0,-R*0.2);c.rotate(p.roll);c.translate(p.yaw*R*0.1,p.pitch*R*0.06);
-  vtBackHair(c,R,cfg,t);
   if(cfg.acc==='cat')vtCatEars(c,R,cfg);
   if(cfg.acc==='horn')vtHorns(c,R);
   c.fillStyle=cfg.skin;c.beginPath();c.ellipse(0,0,R,R,0,0,Math.PI*2);c.fill();
