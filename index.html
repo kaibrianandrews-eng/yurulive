@@ -1193,10 +1193,22 @@ function loadMusicFiles(all,strict){
   return true;
 }
 $('#musicFile').onchange=e=>{const all=[...e.target.files];e.target.value='';if(all.length)loadMusicFiles(all,false)};
-window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-window.addEventListener('drop',e=>{
-  if(!e.dataTransfer||!e.dataTransfer.files.length)return;
-  e.preventDefault();
+const dropOv=document.createElement('div');
+dropOv.style.cssText='position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:rgba(20,10,40,.82);border:6px dashed #ff6fa3;color:#fff;font-size:28px;font-weight:800;text-align:center;pointer-events:none';
+dropOv.textContent='🎵 ここに曲を落としてね';document.body.appendChild(dropOv);
+let dropT=null;
+const isFileDrag=e=>{const ty=e.dataTransfer&&e.dataTransfer.types;return !!ty&&[...ty].some(x=>x==='Files'||x==='application/x-moz-file')};
+['dragenter','dragover'].forEach(n=>document.addEventListener(n,e=>{
+  if(!isFileDrag(e))return;
+  e.preventDefault();e.stopPropagation();try{e.dataTransfer.dropEffect='copy'}catch(_){}
+  dropOv.textContent=VT.editorOpen?'🖼 背景の画像か 🎵 曲を落としてね':'🎵 ここに曲を落としてね';
+  dropOv.style.display='flex';clearTimeout(dropT);dropT=setTimeout(()=>dropOv.style.display='none',400);
+},true));
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget){clearTimeout(dropT);dropT=setTimeout(()=>dropOv.style.display='none',150)}},true);
+document.addEventListener('drop',e=>{
+  if(!isFileDrag(e)&&!(e.dataTransfer&&e.dataTransfer.files.length))return;
+  e.preventDefault();e.stopPropagation();dropOv.style.display='none';
+  if(!e.dataTransfer.files.length){sysLocal('🎵 ファイルを読み込めませんでした。もう一度落としてみてね');return}
   if(VT.editorOpen&&[...e.dataTransfer.files].some(f=>/^image\//.test(f.type))){vtLoadBgFile([...e.dataTransfer.files].find(f=>/^image\//.test(f.type)));return}
   if(!loadMusicFiles([...e.dataTransfer.files],true))sysLocal('🎵 曲のファイル（mp3 / m4a / wav など）を落としてね');
 });
